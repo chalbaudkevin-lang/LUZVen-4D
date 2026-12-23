@@ -119,24 +119,20 @@ function getReportes(filtro) {
   });
 }
 
-// Función para saber si un comercio está abierto según opening_hours de OSM
 function estaAbierto(openingHours) {
   if (!openingHours) return null;
   const ahora = new Date();
   const dia = ahora.getDay();
   const horaActual = ahora.getHours() * 60 + ahora.getMinutes();
   if (openingHours.includes('24/7')) return true;
-
   const bloques = openingHours.split(';').map(s => s.trim().toLowerCase());
   const diasMap = { su: 0, mo: 1, tu: 2, we: 3, th: 4, fr: 5, sa: 6 };
-
   for (const b of bloques) {
     const m = b.match(/^([a-z,\-]+)\s+(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})/);
     if (!m) continue;
     const [, diasStr, h1, m1, h2, m2] = m;
     const inicio = parseInt(h1) * 60 + parseInt(m1);
     const fin = parseInt(h2) * 60 + parseInt(m2);
-
     let aplica = false;
     if (diasStr.includes(',')) {
       aplica = diasStr.split(',').some(d => diasMap[d] === dia);
@@ -148,7 +144,6 @@ function estaAbierto(openingHours) {
     } else {
       aplica = diasMap[diasStr] === dia;
     }
-
     if (aplica && horaActual >= inicio && horaActual <= fin) return true;
   }
   return false;
@@ -168,15 +163,12 @@ function initMap() {
     container: 'map',
     style: {
       version: 8,
-      glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
       sources: {
-        // Mapa callejero realista estilo Google Maps (CARTO Voyager, sin API Key)
+        // Mapa callejero realista ESRI (gratis, sin API Key)
         'calles': {
           type: 'raster',
           tiles: [
-            'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-            'https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-            'https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png'
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
           ],
           tileSize: 256,
           maxzoom: 19
@@ -190,7 +182,7 @@ function initMap() {
           tileSize: 256,
           maxzoom: 16
         },
-        // Edificios vectoriales 3D
+        // Edificios vectoriales 3D OSM
         'edificios-3d': {
           type: 'vector',
           url: 'https://tiles.openfreemap.org/planet'
@@ -210,7 +202,7 @@ function initMap() {
             'fill-extrusion-color': '#cbd5e1',
             'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 10],
             'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-            'fill-extrusion-opacity': 0.75
+            'fill-extrusion-opacity': 0.72
           }
         }
       ]
@@ -233,7 +225,6 @@ function initMap() {
     });
     mapa.setTerrain({ source: 'terrain-dem', exaggeration: 1.2 });
 
-    // Zonas de luz
     mapa.addSource('zonas', {
       type: 'geojson',
       data: {
@@ -262,7 +253,6 @@ function initMap() {
       mostrarPanelZona(zonaActual);
     });
 
-    // Capa de tiendas (se llena por Overpass)
     mapa.addSource('tiendas', {
       type: 'geojson',
       data: { type: 'FeatureCollection', features: [] }
@@ -299,10 +289,9 @@ function initMap() {
   });
 }
 
-// Cargar tiendas cercanas usando Overpass API
 async function cargarTiendasCercanas(lat, lng) {
   try {
-    const radio = 1200; // metros
+    const radio = 1500;
     const query = `
       [out:json][timeout:25];
       (
