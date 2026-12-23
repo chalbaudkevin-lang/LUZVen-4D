@@ -23,6 +23,7 @@
   .btn-volvio { background: #16a34a; color: white; }
   .btn-zona { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
   .btn-3d { position: absolute; top: 58px; right: 10px; z-index: 15; background: rgba(15,23,42,0.85); color: #f8fafc; border: 1px solid #334155; padding: 8px 12px; border-radius: 8px; font-size: 0.78rem; font-weight: 700; }
+  .btn-mapa { position: absolute; top: 100px; right: 10px; z-index: 15; background: rgba(15,23,42,0.85); color: #f8fafc; border: 1px solid #334155; padding: 8px 12px; border-radius: 8px; font-size: 0.78rem; font-weight: 700; }
   #panel-zona { position: absolute; top: 52px; right: 8px; left: 8px; max-height: 55vh; overflow-y: auto; z-index: 20; background: rgba(15,23,42,0.97); border: 1px solid #334155; border-radius: 12px; padding: 12px; display: none; }
   #panel-zona h2 { font-size: 0.95rem; margin-bottom: 6px; }
   .pred-item { font-size: 0.78rem; color: #cbd5e1; margin: 4px 0; }
@@ -41,6 +42,7 @@
   <span id="status-badge" class="badge">Conectado</span>
 </div>
 <button class="btn-3d" id="btn-3d" onclick="toggle3D()">3D: ON</button>
+<button class="btn-mapa" id="btn-mapa" onclick="toggleSatelite()">🛰️ Satélite</button>
 <div id="panel-zona">
   <button class="close-btn" onclick="cerrarPanel()">✕</button>
   <h2 id="zona-nombre">Zona</h2>
@@ -68,6 +70,7 @@ let zonaActual = { id: 'ccs_altamira', nombre: 'Altamira, Caracas', lat: 10.496,
 let filtroHoras = 168;
 let marcadorUsuario = null;
 let modo3D = true;
+let modoSatelite = false;
 
 function abrirDB() {
   return new Promise((resolve, reject) => {
@@ -123,28 +126,143 @@ function initMap() {
     container: 'map',
     style: {
       version: 8,
+      glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
       sources: {
-        // Satélite real HD (carga rápida)
+        'osm-3d': {
+          type: 'vector',
+          url: 'https://tiles.openfreemap.org/planet'
+        },
         'satellite': {
           type: 'raster',
           tiles: [
             'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
           ],
           tileSize: 256,
-          maxzoom: 19
-        },
-        // Capa de nombres de calles y lugares
-        'labels': {
-          type: 'raster',
-          tiles: [
-            'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'
-          ],
-          tileSize: 256
+          maxzoom: 16
         }
       },
       layers: [
-        { id: 'satellite-base', type: 'raster', source: 'satellite' },
-        { id: 'labels-overlay', type: 'raster', source: 'labels', paint: { 'raster-opacity': 0.65 } }
+        // Fondo callejero claro estilo Google Maps
+        { id: 'background', type: 'background', paint: { 'background-color': '#f1f5f9' } },
+        // Satélite (oculto por defecto, se activa con el botón)
+        {
+          id: 'satellite-layer',
+          type: 'raster',
+          source: 'satellite',
+          layout: { visibility: 'none' }
+        },
+        // Agua
+        { id: 'water', type: 'fill', source: 'osm-3d', 'source-layer': 'water', paint: { 'fill-color': '#a5d8ff' } },
+        // Parques y vegetación
+        { id: 'landcover', type: 'fill', source: 'osm-3d', 'source-layer': 'landcover', paint: { 'fill-color': '#bbf7d0', 'fill-opacity': 0.6 } },
+        // Edificios 3D realistas
+        {
+          id: 'building-3d',
+          type: 'fill-extrusion',
+          source: 'osm-3d',
+          'source-layer': 'building',
+          minzoom: 14,
+          paint: {
+            'fill-extrusion-color': [
+              'interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 10],
+              0, '#e2e8f0',
+              20, '#cbd5e1',
+              50, '#94a3b8'
+            ],
+            'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 10],
+            'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+            'fill-extrusion-opacity': 0.85
+          }
+        },
+        // Calles menores
+        {
+          id: 'road-minor',
+          type: 'line',
+          source: 'osm-3d',
+          'source-layer': 'transportation',
+          filter: ['in', ['get', 'class'], ['literal', ['minor', 'service', 'track', 'residential']]],
+          paint: {
+            'line-color': '#ffffff',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.8, 17, 4]
+          }
+        },
+        // Calles principales
+        {
+          id: 'road-major',
+          type: 'line',
+          source: 'osm-3d',
+          'source-layer': 'transportation',
+          filter: ['in', ['get', 'class'], ['literal', ['primary', 'secondary', 'tertiary', 'trunk']]],
+          paint: {
+            'line-color': '#fde68a',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 15, 5]
+          }
+        },
+        // Autopistas
+        {
+          id: 'road-motorway',
+          type: 'line',
+          source: 'osm-3d',
+          'source-layer': 'transportation',
+          filter: ['==', ['get', 'class'], 'motorway'],
+          paint: {
+            'line-color': '#fbbf24',
+            'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.2, 15, 6]
+          }
+        },
+        // Nombres de calles y avenidas (aparecen desde zoom 14)
+        {
+          id: 'road-labels',
+          type: 'symbol',
+          source: 'osm-3d',
+          'source-layer': 'transportation_name',
+          minzoom: 13,
+          layout: {
+            'symbol-placement': 'line',
+            'text-field': ['get', 'name'],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10, 17, 14]
+          },
+          paint: {
+            'text-color': '#1e293b',
+            'text-halo-color': '#ffffff',
+            'text-halo-width': 1.5
+          }
+        },
+        // Nombres de edificios, urbanizaciones y lugares
+        {
+          id: 'place-labels',
+          type: 'symbol',
+          source: 'osm-3d',
+          'source-layer': 'place',
+          layout: {
+            'text-field': ['get', 'name'],
+            'text-size': ['interpolate', ['linear'], ['zoom'], 5, 10, 13, 15]
+          },
+          paint: {
+            'text-color': '#0f172a',
+            'text-halo-color': '#ffffff',
+            'text-halo-width': 1.5
+          }
+        },
+        // Nombres de edificios / puntos de interés / direcciones
+        {
+          id: 'poi-labels',
+          type: 'symbol',
+          source: 'osm-3d',
+          'source-layer': 'poi',
+          minzoom: 15,
+          layout: {
+            'text-field': ['coalesce', ['get', 'name'], ['get', 'addr_housenumber']],
+            'text-size': 11,
+            'text-offset': [0, 0.6],
+            'text-anchor': 'top'
+          },
+          paint: {
+            'text-color': '#475569',
+            'text-halo-color': '#ffffff',
+            'text-halo-width': 1.2
+          }
+        }
       ]
     },
     center: [-66.5, 8.0],
@@ -156,7 +274,7 @@ function initMap() {
   });
 
   mapa.on('load', () => {
-    // Relieve 3D suave para las montañas (más ligero)
+    // Relieve 3D
     mapa.addSource('terrain-dem', {
       type: 'raster-dem',
       tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
@@ -211,6 +329,31 @@ window.toggle3D = () => {
   }
 };
 
+window.toggleSatelite = () => {
+  modoSatelite = !modoSatelite;
+  const btn = document.getElementById('btn-mapa');
+  const vis = modoSatelite ? 'visible' : 'none';
+  mapa.setLayoutProperty('satellite-layer', 'visibility', vis);
+  if (modoSatelite) {
+    // Cuando es satélite, ocultamos calles vectoriales y textos para que se vea la foto real
+    ['water', 'landcover', 'road-minor', 'road-major', 'road-motorway'].forEach(id => {
+      if (mapa.getLayer(id)) mapa.setLayoutProperty(id, 'visibility', 'none');
+    });
+    ['road-labels', 'place-labels', 'poi-labels'].forEach(id => {
+      if (mapa.getLayer(id)) mapa.setLayoutProperty(id, 'visibility', 'none');
+    });
+    btn.textContent = '🗺️ Mapa';
+  } else {
+    ['water', 'landcover', 'road-minor', 'road-major', 'road-motorway'].forEach(id => {
+      if (mapa.getLayer(id)) mapa.setLayoutProperty(id, 'visibility', 'visible');
+    });
+    ['road-labels', 'place-labels', 'poi-labels'].forEach(id => {
+      if (mapa.getLayer(id)) mapa.setLayoutProperty(id, 'visibility', 'visible');
+    });
+    btn.textContent = '🛰️ Satélite';
+  }
+};
+
 function obtenerUbicacion() {
   return new Promise((resolve, reject) => {
     if (!navigator.geolocation) return reject('sin_geo');
@@ -239,9 +382,12 @@ window.irAMiUbicacionReal = async () => {
       .setLngLat([pos.lng, pos.lat])
       .addTo(mapa);
 
+    // Si estaba en satélite, cambiar a mapa callejero con nombres y edificios
+    if (modoSatelite) toggleSatelite();
+
     mapa.flyTo({
       center: [pos.lng, pos.lat],
-      zoom: 16.5,
+      zoom: 17,
       pitch: modo3D ? 60 : 0,
       bearing: modo3D ? -15 : 0,
       speed: 1.2,
@@ -386,3 +532,4 @@ abrirDB().then(() => {
 </script>
 </body>
 </html>
+ 
