@@ -45,7 +45,7 @@
 </div>
 <button class="btn-3d" id="btn-3d" onclick="toggle3D()">3D: ON</button>
 <button class="btn-mapa" id="btn-mapa" onclick="toggleSatelite()">🛰️ Satélite</button>
-<button class="btn-abiertas" id="btn-abiertas" onclick="toggleSoloAbiertas()">🟢 Abiertas</button>
+<button class="btn-abiertas off" id="btn-abiertas" onclick="toggleSoloAbiertas()">🟢 Abiertas</button>
 
 <div id="panel-zona">
   <button class="close-btn" onclick="cerrarPanel()">✕</button>
@@ -77,6 +77,7 @@ let marcadorUsuario = null;
 let modo3D = true;
 let modoSatelite = false;
 let soloAbiertas = false;
+let tiendasData = [];
 
 function abrirDB() {
   return new Promise((resolve, reject) => {
@@ -118,17 +119,14 @@ function getReportes(filtro) {
   });
 }
 
-// Función simple para saber si un comercio está abierto según 'opening_hours' de OSM
+// Función para saber si un comercio está abierto según opening_hours de OSM
 function estaAbierto(openingHours) {
-  if (!openingHours) return null; // sin datos
+  if (!openingHours) return null;
   const ahora = new Date();
-  const dia = ahora.getDay(); // 0 dom, 1 lun...
+  const dia = ahora.getDay();
   const horaActual = ahora.getHours() * 60 + ahora.getMinutes();
-
-  // Si dice 24/7 siempre está abierto
   if (openingHours.includes('24/7')) return true;
 
-  // Parseo básico de formatos como "Mo-Fr 08:00-18:00; Sa 09:00-13:00"
   const bloques = openingHours.split(';').map(s => s.trim().toLowerCase());
   const diasMap = { su: 0, mo: 1, tu: 2, we: 3, th: 4, fr: 5, sa: 6 };
 
@@ -139,7 +137,6 @@ function estaAbierto(openingHours) {
     const inicio = parseInt(h1) * 60 + parseInt(m1);
     const fin = parseInt(h2) * 60 + parseInt(m2);
 
-    // Verificar si el día actual está en el rango
     let aplica = false;
     if (diasStr.includes(',')) {
       aplica = diasStr.split(',').some(d => diasMap[d] === dia);
@@ -147,7 +144,7 @@ function estaAbierto(openingHours) {
       const [d1, d2] = diasStr.split('-');
       const n1 = diasMap[d1], n2 = diasMap[d2];
       if (n1 <= n2) aplica = dia >= n1 && dia <= n2;
-      else aplica = dia >= n1 || dia <= n2; // rango que cruza domingo
+      else aplica = dia >= n1 || dia <= n2;
     } else {
       aplica = diasMap[diasStr] === dia;
     }
@@ -173,10 +170,18 @@ function initMap() {
       version: 8,
       glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
       sources: {
-        'osm-3d': {
-          type: 'vector',
-          url: 'https://tiles.openfreemap.org/planet'
+        // Mapa callejero realista estilo Google Maps (CARTO Voyager, sin API Key)
+        'calles': {
+          type: 'raster',
+          tiles: [
+            'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+            'https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
+            'https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png'
+          ],
+          tileSize: 256,
+          maxzoom: 19
         },
+        // Satélite ESRI
         'satellite': {
           type: 'raster',
           tiles: [
@@ -184,121 +189,29 @@ function initMap() {
           ],
           tileSize: 256,
           maxzoom: 16
+        },
+        // Edificios vectoriales 3D
+        'edificios-3d': {
+          type: 'vector',
+          url: 'https://tiles.openfreemap.org/planet'
         }
       },
       layers: [
         { id: 'background', type: 'background', paint: { 'background-color': '#f1f5f9' } },
+        { id: 'calles-base', type: 'raster', source: 'calles' },
         { id: 'satellite-layer', type: 'raster', source: 'satellite', layout: { visibility: 'none' } },
-        { id: 'water', type: 'fill', source: 'osm-3d', 'source-layer': 'water', paint: { 'fill-color': '#a5d8ff' } },
-        { id: 'landcover', type: 'fill', source: 'osm-3d', 'source-layer': 'landcover', paint: { 'fill-color': '#bbf7d0', 'fill-opacity': 0.6 } },
         {
           id: 'building-3d',
           type: 'fill-extrusion',
-          source: 'osm-3d',
+          source: 'edificios-3d',
           'source-layer': 'building',
           minzoom: 14,
           paint: {
-            'fill-extrusion-color': [
-              'interpolate', ['linear'], ['coalesce', ['get', 'render_height'], 10],
-              0, '#e2e8f0', 20, '#cbd5e1', 50, '#94a3b8'
-            ],
+            'fill-extrusion-color': '#cbd5e1',
             'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 10],
             'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-            'fill-extrusion-opacity': 0.85
+            'fill-extrusion-opacity': 0.75
           }
-        },
-        {
-          id: 'road-minor',
-          type: 'line',
-          source: 'osm-3d',
-          'source-layer': 'transportation',
-          filter: ['in', ['get', 'class'], ['literal', ['minor', 'service', 'track', 'residential']]],
-          paint: {
-            'line-color': '#ffffff',
-            'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.8, 17, 4]
-          }
-        },
-        {
-          id: 'road-major',
-          type: 'line',
-          source: 'osm-3d',
-          'source-layer': 'transportation',
-          filter: ['in', ['get', 'class'], ['literal', ['primary', 'secondary', 'tertiary', 'trunk']]],
-          paint: {
-            'line-color': '#fde68a',
-            'line-width': ['interpolate', ['linear'], ['zoom'], 10, 1, 15, 5]
-          }
-        },
-        {
-          id: 'road-motorway',
-          type: 'line',
-          source: 'osm-3d',
-          'source-layer': 'transportation',
-          filter: ['==', ['get', 'class'], 'motorway'],
-          paint: {
-            'line-color': '#fbbf24',
-            'line-width': ['interpolate', ['linear'], ['zoom'], 8, 1.2, 15, 6]
-          }
-        },
-        {
-          id: 'road-labels',
-          type: 'symbol',
-          source: 'osm-3d',
-          'source-layer': 'transportation_name',
-          minzoom: 13,
-          layout: {
-            'symbol-placement': 'line',
-            'text-field': ['get', 'name'],
-            'text-size': ['interpolate', ['linear'], ['zoom'], 13, 10, 17, 14]
-          },
-          paint: { 'text-color': '#1e293b', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 }
-        },
-        // Capa de tiendas y comercios (abierto / cerrado)
-        {
-          id: 'tiendas-circles',
-          type: 'circle',
-          source: 'osm-3d',
-          'source-layer': 'poi',
-          minzoom: 15,
-          filter: ['in', ['get', 'class'], ['literal', ['shop', 'grocery', 'supermarket', 'convenience', 'pharmacy', 'bakery', 'clothes', 'restaurant', 'cafe']]],
-          paint: {
-            'circle-radius': 6,
-            'circle-color': [
-              'case',
-              ['==', ['get', 'opening_hours'], null], '#64748b',
-              ['boolean', ['feature-state', 'abierto'], false], '#16a34a',
-              '#dc2626'
-            ],
-            'circle-stroke-width': 2,
-            'circle-stroke-color': '#ffffff'
-          }
-        },
-        // Etiquetas encima de las tiendas
-        {
-          id: 'tiendas-labels',
-          type: 'symbol',
-          source: 'osm-3d',
-          'source-layer': 'poi',
-          minzoom: 15,
-          filter: ['in', ['get', 'class'], ['literal', ['shop', 'grocery', 'supermarket', 'convenience', 'pharmacy', 'bakery', 'clothes', 'restaurant', 'cafe']]],
-          layout: {
-            'text-field': ['get', 'name'],
-            'text-size': 10,
-            'text-offset': [0, 0.9],
-            'text-anchor': 'top'
-          },
-          paint: { 'text-color': '#0f172a', 'text-halo-color': '#ffffff', 'text-halo-width': 1.2 }
-        },
-        {
-          id: 'place-labels',
-          type: 'symbol',
-          source: 'osm-3d',
-          'source-layer': 'place',
-          layout: {
-            'text-field': ['get', 'name'],
-            'text-size': ['interpolate', ['linear'], ['zoom'], 5, 10, 13, 15]
-          },
-          paint: { 'text-color': '#0f172a', 'text-halo-color': '#ffffff', 'text-halo-width': 1.5 }
         }
       ]
     },
@@ -320,6 +233,7 @@ function initMap() {
     });
     mapa.setTerrain({ source: 'terrain-dem', exaggeration: 1.2 });
 
+    // Zonas de luz
     mapa.addSource('zonas', {
       type: 'geojson',
       data: {
@@ -348,75 +262,110 @@ function initMap() {
       mostrarPanelZona(zonaActual);
     });
 
-    // Al hacer clic en una tienda, mostrar si está abierta y su horario
-    mapa.on('click', 'tiendas-circles', (e) => {
-      const props = e.features[0].properties;
-      const abierto = estaAbierto(props.opening_hours);
-      const estado = abierto === null ? 'Sin horario registrado' : abierto ? '🟢 ABIERTO ahora' : '🔴 CERRADO ahora';
-      const horario = props.opening_hours ? `Horario: ${props.opening_hours}` : '';
-      alert(`${props.name || 'Tienda'}\n${estado}\n${horario}`);
+    // Capa de tiendas (se llena por Overpass)
+    mapa.addSource('tiendas', {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] }
+    });
+    mapa.addLayer({
+      id: 'tiendas-circles',
+      type: 'circle',
+      source: 'tiendas',
+      paint: {
+        'circle-radius': 7,
+        'circle-color': ['get', 'color'],
+        'circle-stroke-width': 2,
+        'circle-stroke-color': '#fff'
+      }
+    });
+    mapa.addLayer({
+      id: 'tiendas-labels',
+      type: 'symbol',
+      source: 'tiendas',
+      layout: {
+        'text-field': ['get', 'name'],
+        'text-size': 10,
+        'text-offset': [0, 1],
+        'text-anchor': 'top'
+      },
+      paint: { 'text-color': '#0f172a', 'text-halo-color': '#ffffff', 'text-halo-width': 1.3 }
     });
 
-    // Marcar cada tienda abierta/cerrada visualmente
-    actualizarTiendas();
+    mapa.on('click', 'tiendas-circles', (e) => {
+      const p = e.features[0].properties;
+      const estado = p.abierto === 'si' ? '🟢 ABIERTO ahora' : p.abierto === 'no' ? '🔴 CERRADO ahora' : '⚪ Sin horario registrado';
+      alert(`${p.name || 'Tienda'}\n${estado}\n${p.horario ? 'Horario: ' + p.horario : ''}`);
+    });
   });
 }
 
-// Recorre los puntos visibles y pinta verde/rojo según si está abierto
-function actualizarTiendas() {
-  if (!mapa.getLayer('tiendas-circles')) return;
-  const features = mapa.queryRenderedFeatures({ layers: ['tiendas-circles'] });
-  features.forEach(f => {
-    const abierto = estaAbierto(f.properties.opening_hours);
-    mapa.setFeatureState(
-      { source: 'osm-3d', sourceLayer: 'poi', id: f.id },
-      { abierto: abierto === true }
-    );
-  });
+// Cargar tiendas cercanas usando Overpass API
+async function cargarTiendasCercanas(lat, lng) {
+  try {
+    const radio = 1200; // metros
+    const query = `
+      [out:json][timeout:25];
+      (
+        node["shop"](around:${radio},${lat},${lng});
+        node["amenity"~"pharmacy|restaurant|cafe|bank|fuel"](around:${radio},${lat},${lng});
+      );
+      out body;
+    `;
+    const res = await fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      body: 'data=' + encodeURIComponent(query)
+    });
+    const data = await res.json();
+    tiendasData = data.elements.map(el => {
+      const tags = el.tags || {};
+      const abierto = estaAbierto(tags.opening_hours);
+      const color = abierto === true ? '#16a34a' : abierto === false ? '#dc2626' : '#64748b';
+      return {
+        type: 'Feature',
+        properties: {
+          name: tags.name || tags.brand || 'Tienda',
+          horario: tags.opening_hours || '',
+          abierto: abierto === true ? 'si' : abierto === false ? 'no' : '?',
+          color
+        },
+        geometry: { type: 'Point', coordinates: [el.lon, el.lat] }
+      };
+    });
+    actualizarCapaTiendas();
+  } catch (e) {
+    console.warn('No se pudieron cargar tiendas:', e);
+  }
 }
-mapa?.on?.('moveend', actualizarTiendas);
+
+function actualizarCapaTiendas() {
+  if (!mapa || !mapa.getSource('tiendas')) return;
+  let features = tiendasData;
+  if (soloAbiertas) {
+    features = features.filter(f => f.properties.abierto === 'si');
+  }
+  mapa.getSource('tiendas').setData({ type: 'FeatureCollection', features });
+}
 
 window.toggle3D = () => {
   modo3D = !modo3D;
   const btn = document.getElementById('btn-3d');
-  if (modo3D) {
-    btn.textContent = '3D: ON';
-    mapa.easeTo({ pitch: 60, bearing: -15, duration: 600 });
-  } else {
-    btn.textContent = '3D: OFF';
-    mapa.easeTo({ pitch: 0, bearing: 0, duration: 600 });
-  }
+  btn.textContent = modo3D ? '3D: ON' : '3D: OFF';
+  mapa.easeTo({ pitch: modo3D ? 60 : 0, bearing: modo3D ? -15 : 0, duration: 600 });
 };
 
 window.toggleSatelite = () => {
   modoSatelite = !modoSatelite;
   const btn = document.getElementById('btn-mapa');
-  const vis = modoSatelite ? 'visible' : 'none';
-  mapa.setLayoutProperty('satellite-layer', 'visibility', vis);
-  const capasOcultar = ['water', 'landcover', 'road-minor', 'road-major', 'road-motorway', 'road-labels', 'place-labels', 'tiendas-circles', 'tiendas-labels'];
-  capasOcultar.forEach(id => {
-    if (mapa.getLayer(id)) mapa.setLayoutProperty(id, 'visibility', modoSatelite ? 'none' : 'visible');
-  });
+  mapa.setLayoutProperty('satellite-layer', 'visibility', modoSatelite ? 'visible' : 'none');
+  mapa.setLayoutProperty('calles-base', 'visibility', modoSatelite ? 'none' : 'visible');
   btn.textContent = modoSatelite ? '🗺️ Mapa' : '🛰️ Satélite';
 };
 
 window.toggleSoloAbiertas = () => {
   soloAbiertas = !soloAbiertas;
   const btn = document.getElementById('btn-abiertas');
-  if (soloAbiertas) {
-    btn.classList.remove('off');
-    mapa.setFilter('tiendas-circles', [
-      'all',
-      ['in', ['get', 'class'], ['literal', ['shop', 'grocery', 'supermarket', 'convenience', 'pharmacy', 'bakery', 'clothes', 'restaurant', 'cafe']]],
-      ['!=', ['get', 'opening_hours'], null]
-    ]);
-  } else {
-    btn.classList.add('off');
-    mapa.setFilter('tiendas-circles', [
-      'in', ['get', 'class'], ['literal', ['shop', 'grocery', 'supermarket', 'convenience', 'pharmacy', 'bakery', 'clothes', 'restaurant', 'cafe']]
-    ]);
-  }
-  actualizarTiendas();
+  btn.classList.toggle('off', !soloAbiertas);
+  actualizarCapaTiendas();
 };
 
 function obtenerUbicacion() {
@@ -444,7 +393,7 @@ window.irAMiUbicacionReal = async () => {
 
     mapa.flyTo({
       center: [pos.lng, pos.lat],
-      zoom: 17,
+      zoom: 16.5,
       pitch: modo3D ? 60 : 0,
       bearing: modo3D ? -15 : 0,
       speed: 1.2,
@@ -452,6 +401,7 @@ window.irAMiUbicacionReal = async () => {
     });
 
     mostrarPanelZona(zonaActual);
+    cargarTiendasCercanas(pos.lat, pos.lng);
   } catch (e) {
     alert('Activa el permiso de ubicación en tu navegador para ir a tu zona.');
   }
@@ -517,4 +467,72 @@ async function calcularPrediccion(zonaId) {
 
 function moda(arr) {
   const f = {};
-  arr.forEach(v => f[v] = (f[v] || 0) + 1
+  arr.forEach(v => f[v] = (f[v] || 0) + 1);
+  return Object.keys(f).reduce((a, b) => f[a] > f[b] ? a : b);
+}
+
+async function mostrarPanelZona(zona) {
+  document.getElementById('zona-nombre').textContent = zona.nombre;
+  const pred = await calcularPrediccion(zona.id);
+  const div = document.getElementById('zona-prediccion');
+
+  if (pred.insuficiente) {
+    div.innerHTML = `<div class="pred-item">Datos insuficientes (${pred.n} reportes). Reporta para mejorar.</div>`;
+  } else {
+    div.innerHTML = `
+      <div class="pred-item">Basado en <strong>${pred.n} reportes</strong> (14 días)</div>
+      <div class="pred-item">Duración promedio: <strong>${pred.duracion_promedio_min ?? '—'} min</strong></div>
+      <div class="pred-item">Hora típica de retorno: <strong>${pred.hora_modal_retorno}</strong></div>
+      <span class="confianza conf-${pred.confianza}">Confianza ${pred.confianza}</span>
+    `;
+  }
+  document.getElementById('panel-zona').style.display = 'block';
+}
+
+window.cerrarPanel = () => document.getElementById('panel-zona').style.display = 'none';
+
+async function actualizarMapa() {
+  const corte = Date.now() - filtroHoras * 3600000;
+  const reportes = await getReportes(r => r.timestamp >= corte);
+  const estado = {};
+  reportes.sort((a, b) => a.timestamp - b.timestamp).forEach(r => estado[r.parroquia_id] = r.tipo);
+
+  if (mapa && mapa.getSource('zonas')) {
+    const features = ZONAS.map(z => ({
+      type: 'Feature',
+      properties: { id: z.id, nombre: z.nombre, estado: estado[z.id] || 'sin_datos' },
+      geometry: { type: 'Point', coordinates: [z.lng, z.lat] }
+    }));
+    mapa.getSource('zonas').setData({ type: 'FeatureCollection', features });
+    mapa.setPaintProperty('zonas-circles', 'circle-color', [
+      'match', ['get', 'estado'],
+      'sin_luz', '#dc2626',
+      'volvio_luz', '#16a34a',
+      '#64748b'
+    ]);
+  }
+}
+
+function badge() {
+  const b = document.getElementById('status-badge');
+  if (navigator.onLine) { b.textContent = 'Conectado'; b.className = 'badge online'; }
+  else { b.textContent = 'Offline'; b.className = 'badge offline'; }
+}
+window.addEventListener('online', badge);
+window.addEventListener('offline', badge);
+
+document.getElementById('time-slider').addEventListener('input', (e) => {
+  filtroHoras = 168 - parseInt(e.target.value);
+  const d = Math.floor(filtroHoras / 24);
+  document.getElementById('hora-label').textContent = `Hace ${d}d`;
+  actualizarMapa();
+});
+
+abrirDB().then(() => {
+  initMap();
+  badge();
+  actualizarMapa();
+});
+</script>
+</body>
+</html>
