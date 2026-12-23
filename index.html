@@ -2,72 +2,127 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
-<title>LuzVzla 4D</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>LUZVEN 4D // HUD SATELITAL</title>
 <link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; overflow: hidden; height: 100vh; }
-  #map { position: absolute; inset: 0; }
-  .top-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 10; background: rgba(15,23,42,0.88); padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.1); }
-  .top-bar h1 { font-size: 0.95rem; }
-  .badge { font-size: 0.68rem; padding: 3px 8px; border-radius: 999px; background: #1e293b; color: #94a3b8; }
-  .badge.online { background: #064e3b; color: #6ee7b7; }
-  .badge.offline { background: #7f1d1d; color: #fca5a5; }
-  .bottom-panel { position: absolute; bottom: 0; left: 0; right: 0; z-index: 10; background: rgba(15,23,42,0.94); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid rgba(255,255,255,0.1); }
-  .timeline { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; }
-  .timeline input[type="range"] { flex: 1; accent-color: #38bdf8; }
+  @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@500;700;900&family=Share+Tech+Mono&display=swap');
+
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+  body { font-family: 'Share Tech Mono', monospace; background: #020617; color: #38bdf8; overflow: hidden; height: 100vh; }
+  #map { position: absolute; inset: 0; filter: saturate(1.15) contrast(1.05); }
+
+  /* HUD futurista: marcos y viñeta */
+  .hud-frame { position: absolute; inset: 0; pointer-events: none; z-index: 8; border: 2px solid rgba(56,189,248,0.22); box-shadow: inset 0 0 80px rgba(0,0,0,0.75); }
+  .hud-corner { position: absolute; width: 24px; height: 24px; border-color: #38bdf8; border-style: solid; pointer-events: none; z-index: 9; }
+  .tl { top: 8px; left: 8px; border-width: 3px 0 0 3px; }
+  .tr { top: 8px; right: 8px; border-width: 3px 3px 0 0; }
+  .bl { bottom: 8px; left: 8px; border-width: 0 0 3px 3px; }
+  .br { bottom: 8px; right: 8px; border-width: 0 3px 3px 0; }
+
+  /* Barra superior */
+  .top-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 15; background: linear-gradient(180deg, rgba(2,6,23,0.95) 0%, rgba(2,6,23,0.65) 100%); padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(56,189,248,0.35); }
+  .title-box h1 { font-family: 'Orbitron', sans-serif; font-size: 1rem; font-weight: 900; letter-spacing: 2px; color: #38bdf8; text-shadow: 0 0 12px #38bdf8; }
+  .title-box small { font-size: 0.62rem; color: #94a3b8; letter-spacing: 1.5px; }
+  .badge { font-family: 'Orbitron', sans-serif; font-size: 0.62rem; padding: 4px 10px; border-radius: 4px; background: rgba(6,78,59,0.8); color: #6ee7b7; border: 1px solid #10b981; box-shadow: 0 0 10px rgba(16,185,129,0.5); }
+  .badge.offline { background: rgba(127,29,29,0.8); color: #fca5a5; border-color: #ef4444; box-shadow: 0 0 10px rgba(239,68,68,0.5); }
+
+  /* Panel de dirección GPS en vivo */
+  .gps-panel { position: absolute; top: 64px; left: 12px; right: 130px; z-index: 14; background: rgba(2,6,23,0.82); backdrop-filter: blur(8px); border: 1px solid rgba(56,189,248,0.4); border-left: 4px solid #38bdf8; padding: 8px 12px; border-radius: 6px; box-shadow: 0 0 20px rgba(56,189,248,0.15); }
+  .gps-panel .label { font-size: 0.62rem; color: #38bdf8; letter-spacing: 1px; text-transform: uppercase; }
+  .gps-panel .address { font-size: 0.78rem; color: #f8fafc; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .gps-panel .coords { font-size: 0.65rem; color: #94a3b8; margin-top: 2px; }
+
+  /* Botones HUD derecha */
+  .hud-btns { position: absolute; top: 64px; right: 12px; z-index: 16; display: flex; flex-direction: column; gap: 8px; }
+  .hud-btn { font-family: 'Orbitron', sans-serif; background: rgba(2,6,23,0.85); color: #38bdf8; border: 1px solid rgba(56,189,248,0.5); padding: 8px 10px; border-radius: 6px; font-size: 0.68rem; font-weight: 700; letter-spacing: 1px; box-shadow: 0 0 12px rgba(56,189,248,0.18); cursor: pointer; text-align: center; }
+  .hud-btn.active { background: rgba(56,189,248,0.22); color: #fff; border-color: #38bdf8; box-shadow: 0 0 16px rgba(56,189,248,0.6); }
+  .hud-btn.green { color: #6ee7b7; border-color: #10b981; }
+  .hud-btn.green.active { background: rgba(16,185,129,0.28); color: #fff; box-shadow: 0 0 16px rgba(16,185,129,0.6); }
+
+  /* Panel inferior de reportes y línea de tiempo 4D */
+  .bottom-panel { position: absolute; bottom: 0; left: 0; right: 0; z-index: 15; background: linear-gradient(0deg, rgba(2,6,23,0.96) 0%, rgba(2,6,23,0.72) 100%); padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid rgba(56,189,248,0.35); }
+  .timeline { display: flex; align-items: center; gap: 8px; font-size: 0.72rem; color: #94a3b8; }
+  .timeline input[type="range"] { flex: 1; accent-color: #38bdf8; height: 4px; }
   .actions { display: flex; gap: 8px; }
-  .btn { flex: 1; padding: 10px; border: none; border-radius: 10px; font-weight: 700; font-size: 0.82rem; }
-  .btn-sinluz { background: #dc2626; color: white; }
-  .btn-volvio { background: #16a34a; color: white; }
-  .btn-zona { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
-  .btn-3d { position: absolute; top: 58px; right: 10px; z-index: 15; background: rgba(15,23,42,0.85); color: #f8fafc; border: 1px solid #334155; padding: 8px 12px; border-radius: 8px; font-size: 0.78rem; font-weight: 700; }
-  #panel-zona { position: absolute; top: 52px; right: 8px; left: 8px; max-height: 55vh; overflow-y: auto; z-index: 20; background: rgba(15,23,42,0.97); border: 1px solid #334155; border-radius: 12px; padding: 12px; display: none; }
-  #panel-zona h2 { font-size: 0.95rem; margin-bottom: 6px; }
+  .btn { flex: 1; padding: 11px 6px; border: none; border-radius: 8px; font-family: 'Orbitron', sans-serif; font-weight: 700; font-size: 0.72rem; letter-spacing: 0.8px; cursor: pointer; }
+  .btn-sinluz { background: linear-gradient(135deg, #dc2626, #7f1d1d); color: #fff; box-shadow: 0 0 14px rgba(220,38,38,0.45); border: 1px solid #f87171; }
+  .btn-volvio { background: linear-gradient(135deg, #16a34a, #064e3b); color: #fff; box-shadow: 0 0 14px rgba(22,163,74,0.45); border: 1px solid #4ade80; }
+  .btn-zona { background: linear-gradient(135deg, #0284c7, #0f172a); color: #e0f2fe; box-shadow: 0 0 14px rgba(56,189,248,0.45); border: 1px solid #38bdf8; }
+
+  /* Panel de zona / predictor */
+  #panel-zona { position: absolute; top: 122px; right: 12px; left: 12px; max-height: 46vh; overflow-y: auto; z-index: 20; background: rgba(2,6,23,0.95); border: 1px solid #38bdf8; border-radius: 10px; padding: 12px; display: none; box-shadow: 0 0 28px rgba(56,189,248,0.35); }
+  #panel-zona h2 { font-family: 'Orbitron', sans-serif; font-size: 0.9rem; color: #38bdf8; margin-bottom: 6px; }
   .pred-item { font-size: 0.78rem; color: #cbd5e1; margin: 4px 0; }
-  .confianza { font-size: 0.72rem; padding: 2px 8px; border-radius: 999px; display: inline-block; margin-top: 4px; }
+  .confianza { font-family: 'Orbitron', sans-serif; font-size: 0.65rem; padding: 3px 8px; border-radius: 4px; display: inline-block; margin-top: 6px; }
   .conf-baja { background: #78350f; color: #fcd34d; }
   .conf-media { background: #1e3a8a; color: #93c5fd; }
   .conf-alta { background: #064e3b; color: #6ee7b7; }
-  .close-btn { float: right; background: none; border: none; color: #94a3b8; font-size: 1.1rem; }
-  .mi-ubicacion-punto { width: 18px; height: 18px; background: #38bdf8; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 12px #38bdf8; }
+  .close-btn { float: right; background: none; border: none; color: #38bdf8; font-size: 1.1rem; cursor: pointer; }
+
+  /* Punto GPS en vivo */
+  .mi-ubicacion-punto { width: 20px; height: 20px; background: #38bdf8; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 6px rgba(56,189,248,0.3), 0 0 18px #38bdf8; animation: pulse 1.8s infinite; }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(56,189,248,0.6), 0 0 18px #38bdf8; }
+    70% { box-shadow: 0 0 0 14px rgba(56,189,248,0), 0 0 18px #38bdf8; }
+    100% { box-shadow: 0 0 0 0 rgba(56,189,248,0), 0 0 18px #38bdf8; }
+  }
 </style>
 </head>
 <body>
+
 <div id="map"></div>
+<div class="hud-frame"></div>
+<div class="hud-corner tl"></div>
+<div class="hud-corner tr"></div>
+<div class="hud-corner bl"></div>
+<div class="hud-corner br"></div>
+
 <div class="top-bar">
-  <h1>⚡ LuzVzla 4D</h1>
-  <span id="status-badge" class="badge">Conectado</span>
+  <div class="title-box">
+    <h1>⚡ LUZVEN 4D</h1>
+    <small>SATÉLITE 3D // TIEMPO REAL</small>
+  </div>
+  <span id="status-badge" class="badge">EN LÍNEA</span>
 </div>
-<button class="btn-3d" id="btn-3d" onclick="toggle3D()">3D: ON</button>
+
+<div class="gps-panel" id="gps-panel">
+  <div class="label">📍 Ubicación en tiempo real</div>
+  <div class="address" id="gps-address">Toca "MI ZONA" para rastrear tu GPS...</div>
+  <div class="coords" id="gps-coords">Lat: — | Lng: —</div>
+</div>
+
+<div class="hud-btns">
+  <button class="hud-btn active" id="btn-3d" onclick="toggle3D()">3D ON</button>
+  <button class="hud-btn" id="btn-sat" onclick="toggleSatelite()">SATÉLITE</button>
+  <button class="hud-btn green" id="btn-abiertas" onclick="toggleSoloAbiertas()">TIENDAS</button>
+</div>
+
 <div id="panel-zona">
   <button class="close-btn" onclick="cerrarPanel()">✕</button>
   <h2 id="zona-nombre">Zona</h2>
   <div id="zona-prediccion"></div>
 </div>
+
 <div class="bottom-panel">
   <div class="timeline">
-    <span id="hora-label">Ahora</span>
+    <span id="hora-label">AHORA</span>
     <input type="range" id="time-slider" min="0" max="168" value="0" />
-    <span>7d</span>
+    <span>7D</span>
   </div>
   <div class="actions">
-    <button class="btn btn-sinluz" onclick="reportar('sin_luz')">🔴 Sin luz</button>
-    <button class="btn btn-volvio" onclick="reportar('volvio_luz')">🟢 Volvió</button>
-    <button class="btn btn-zona" onclick="irAMiUbicacionReal()">📍 Mi zona</button>
+    <button class="btn btn-sinluz" onclick="reportar('sin_luz')">🔴 SIN LUZ</button>
+    <button class="btn btn-volvio" onclick="reportar('volvio_luz')">🟢 VOLVIÓ</button>
+    <button class="btn btn-zona" onclick="irAMiUbicacionReal()">📍 MI ZONA</button>
   </div>
 </div>
 
 <script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
 <script>
 const DB_NAME = 'luzvzla_db';
-let db;
-let mapa;
-let zonaActual = { id: 'ccs_altamira', nombre: 'Altamira, Caracas', lat: 10.496, lng: -66.848 };
-let filtroHoras = 168;
-let marcadorUsuario = null;
-let modo3D = true;
+let db, mapa, marcadorUsuario = null, watchId = null;
+let zonaActual = { id: 'mi_ubicacion', nombre: 'Mi ubicación', lat: 10.496, lng: -66.848 };
+let filtroHoras = 168, modo3D = true, modoSatelite = true, soloAbiertas = false, tiendasData = [];
 
 function abrirDB() {
   return new Promise((resolve, reject) => {
@@ -88,8 +143,7 @@ function abrirDB() {
 function addReporte(r) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction('reportes', 'readwrite');
-    const store = tx.objectStore('reportes');
-    const req = store.add(r);
+    const req = tx.objectStore('reportes').add(r);
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
   });
@@ -98,8 +152,7 @@ function addReporte(r) {
 function getReportes(filtro) {
   return new Promise((resolve, reject) => {
     const tx = db.transaction('reportes', 'readonly');
-    const store = tx.objectStore('reportes');
-    const req = store.getAll();
+    const req = tx.objectStore('reportes').getAll();
     req.onsuccess = () => {
       let res = req.result || [];
       if (filtro) res = res.filter(filtro);
@@ -109,9 +162,34 @@ function getReportes(filtro) {
   });
 }
 
+function estaAbierto(openingHours) {
+  if (!openingHours) return null;
+  const ahora = new Date();
+  const dia = ahora.getDay();
+  const horaActual = ahora.getHours() * 60 + ahora.getMinutes();
+  if (openingHours.includes('24/7')) return true;
+  const bloques = openingHours.split(';').map(s => s.trim().toLowerCase());
+  const diasMap = { su: 0, mo: 1, tu: 2, we: 3, th: 4, fr: 5, sa: 6 };
+  for (const b of bloques) {
+    const m = b.match(/^([a-z,\-]+)\s+(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})/);
+    if (!m) continue;
+    const [, diasStr, h1, m1, h2, m2] = m;
+    const inicio = parseInt(h1) * 60 + parseInt(m1);
+    const fin = parseInt(h2) * 60 + parseInt(m2);
+    let aplica = false;
+    if (diasStr.includes(',')) aplica = diasStr.split(',').some(d => diasMap[d] === dia);
+    else if (diasStr.includes('-')) {
+      const [d1, d2] = diasStr.split('-');
+      const n1 = diasMap[d1], n2 = diasMap[d2];
+      aplica = n1 <= n2 ? (dia >= n1 && dia <= n2) : (dia >= n1 || dia <= n2);
+    } else aplica = diasMap[diasStr] === dia;
+    if (aplica && horaActual >= inicio && horaActual <= fin) return true;
+  }
+  return false;
+}
+
 const ZONAS = [
   { id: 'ccs_altamira', nombre: 'Altamira, Caracas', lat: 10.496, lng: -66.848 },
-  { id: 'ccs_chacao', nombre: 'Chacao, Caracas', lat: 10.496, lng: -66.853 },
   { id: 'maracaibo_1', nombre: 'Maracaibo Centro', lat: 10.642, lng: -71.612 },
   { id: 'valencia_1', nombre: 'Valencia Centro', lat: 10.162, lng: -68.007 },
   { id: 'barquisimeto_1', nombre: 'Barquisimeto Centro', lat: 10.067, lng: -69.322 },
@@ -124,71 +202,57 @@ function initMap() {
     style: {
       version: 8,
       sources: {
-        // Satélite con maxzoom 16: así MapLibre estira la imagen hasta zoom 19 sin mostrar "not available"
         'satellite': {
           type: 'raster',
-          tiles: [
-            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
-          ],
-          tileSize: 256,
-          maxzoom: 16
-        },
-        // Capa de calles y nombres (OpenStreetMap)
-        'osm-streets': {
-          type: 'raster',
-          tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+          tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
           tileSize: 256,
           maxzoom: 19
         },
-        // Capa vectorial para edificios 3D
-        'osm-3d': {
+        'hybrid-labels': {
+          type: 'raster',
+          tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],
+          tileSize: 256
+        },
+        'streets': {
+          type: 'raster',
+          tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'],
+          tileSize: 256,
+          maxzoom: 19
+        },
+        'edificios-3d': {
           type: 'vector',
           url: 'https://tiles.openfreemap.org/planet'
         }
       },
       layers: [
-        // Primero OSM calles (así cuando zoom > 16 se ve el mapa real nítido)
-        { id: 'osm-streets', type: 'raster', source: 'osm-streets', paint: { 'raster-opacity': 1 } },
-        // Satélite encima con opacidad que baja cuando más zoom haces para dejar ver calles
-        {
-          id: 'satellite-base',
-          type: 'raster',
-          source: 'satellite',
-          paint: {
-            'raster-opacity': [
-              'interpolate', ['linear'], ['zoom'],
-              10, 1,
-              15, 0.9,
-              16.5, 0.25
-            ]
-          }
-        },
-        // Edificios 3D encima de todo
+        { id: 'background', type: 'background', paint: { 'background-color': '#020617' } },
+        { id: 'satellite-base', type: 'raster', source: 'satellite' },
+        { id: 'labels-overlay', type: 'raster', source: 'hybrid-labels', paint: { 'raster-opacity': 0.85 } },
+        { id: 'streets-base', type: 'raster', source: 'streets', layout: { visibility: 'none' } },
         {
           id: 'building-3d',
           type: 'fill-extrusion',
-          source: 'osm-3d',
+          source: 'edificios-3d',
           'source-layer': 'building',
           minzoom: 14,
           paint: {
-            'fill-extrusion-color': '#e2e8f0',
-            'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 10],
+            'fill-extrusion-color': '#38bdf8',
+            'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 12],
             'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-            'fill-extrusion-opacity': 0.75
+            'fill-extrusion-opacity': 0.55
           }
         }
       ]
     },
     center: [-66.5, 8.0],
     zoom: 6,
-    pitch: 55,
+    pitch: 60,
     bearing: -15,
     maxBounds: [[-73.5, 0.5], [-59.5, 12.6]],
     antialias: true
   });
 
   mapa.on('load', () => {
-    // Relieve 3D
     mapa.addSource('terrain-dem', {
       type: 'raster-dem',
       tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
@@ -196,104 +260,187 @@ function initMap() {
       tileSize: 256,
       maxzoom: 11
     });
-    mapa.setTerrain({ source: 'terrain-dem', exaggeration: 1.2 });
+    mapa.setTerrain({ source: 'terrain-dem', exaggeration: 1.3 });
 
-    // Puntos de zonas
     mapa.addSource('zonas', {
       type: 'geojson',
-      data: {
-        type: 'FeatureCollection',
-        features: ZONAS.map(z => ({
-          type: 'Feature',
-          properties: { id: z.id, nombre: z.nombre },
-          geometry: { type: 'Point', coordinates: [z.lng, z.lat] }
-        }))
-      }
+      data: { type: 'FeatureCollection', features: [] }
     });
-
     mapa.addLayer({
       id: 'zonas-circles',
       type: 'circle',
       source: 'zonas',
       paint: {
         'circle-radius': 11,
-        'circle-color': '#64748b',
+        'circle-color': ['get', 'color'],
         'circle-stroke-width': 2,
-        'circle-stroke-color': '#fff'
+        'circle-stroke-color': '#38bdf8'
       }
     });
 
-    mapa.on('click', 'zonas-circles', (e) => {
-      const id = e.features[0].properties.id;
-      zonaActual = ZONAS.find(z => z.id === id);
-      mostrarPanelZona(zonaActual);
+    mapa.addSource('tiendas', {
+      type: 'geojson',
+      data: { type: 'FeatureCollection', features: [] }
+    });
+    mapa.addLayer({
+      id: 'tiendas-circles',
+      type: 'circle',
+      source: 'tiendas',
+      paint: {
+        'circle-radius': 7,
+        'circle-color': ['get', 'color'],
+        'circle-stroke-width': 1.5,
+        'circle-stroke-color': '#fff'
+      }
+    });
+    mapa.addLayer({
+      id: 'tiendas-labels',
+      type: 'symbol',
+      source: 'tiendas',
+      layout: {
+        'text-field': ['get', 'name'],
+        'text-size': 10,
+        'text-offset': [0, 1.1],
+        'text-anchor': 'top'
+      },
+      paint: { 'text-color': '#38bdf8', 'text-halo-color': '#020617', 'text-halo-width': 1.5 }
+    });
+
+    mapa.on('click', 'tiendas-circles', (e) => {
+      const p = e.features[0].properties;
+      const estado = p.abierto === 'si' ? '🟢 ABIERTO AHORA' : p.abierto === 'no' ? '🔴 CERRADO AHORA' : '⚪ SIN HORARIO';
+      alert(`${p.name || 'Tienda'}\n${estado}\n${p.horario ? 'Horario: ' + p.horario : ''}`);
     });
   });
+}
+
+// Obtener dirección real (calle, avenida, ciudad) desde coordenadas usando Nominatim
+async function obtenerDireccion(lat, lng) {
+  try {
+    const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=es`);
+    const data = await res.json();
+    const a = data.address || {};
+    const calle = a.road || a.pedestrian || a.neighbourhood || 'Vía sin nombre';
+    const ciudad = a.city || a.town || a.village || a.state || 'Venezuela';
+    document.getElementById('gps-address').textContent = `${calle}, ${ciudad}`;
+    document.getElementById('gps-coords').textContent = `Lat: ${lat.toFixed(5)} | Lng: ${lng.toFixed(5)}`;
+  } catch {
+    document.getElementById('gps-coords').textContent = `Lat: ${lat.toFixed(5)} | Lng: ${lng.toFixed(5)}`;
+  }
+}
+
+// Cargar tiendas cercanas + nombres de calles
+async function cargarTiendasYCalles(lat, lng) {
+  try {
+    const radio = 900;
+    const query = `
+      [out:json][timeout:25];
+      (
+        node["shop"](around:${radio},${lat},${lng});
+        node["amenity"~"pharmacy|restaurant|cafe|bank|fuel|supermarket"](around:${radio},${lat},${lng});
+      );
+      out body;
+    `;
+    const res = await fetch('https://overpass-api.de/api/interpreter', {
+      method: 'POST',
+      body: 'data=' + encodeURIComponent(query)
+    });
+    const data = await res.json();
+    tiendasData = data.elements.map(el => {
+      const tags = el.tags || {};
+      const abierto = estaAbierto(tags.opening_hours);
+      const color = abierto === true ? '#10b981' : abierto === false ? '#ef4444' : '#64748b';
+      return {
+        type: 'Feature',
+        properties: {
+          name: tags.name || tags.brand || 'Tienda',
+          horario: tags.opening_hours || '',
+          abierto: abierto === true ? 'si' : abierto === false ? 'no' : '?',
+          color
+        },
+        geometry: { type: 'Point', coordinates: [el.lon, el.lat] }
+      };
+    });
+    actualizarCapaTiendas();
+  } catch (e) {
+    console.warn('Error tiendas:', e);
+  }
+}
+
+function actualizarCapaTiendas() {
+  if (!mapa || !mapa.getSource('tiendas')) return;
+  let features = tiendasData;
+  if (soloAbiertas) features = features.filter(f => f.properties.abierto === 'si');
+  mapa.getSource('tiendas').setData({ type: 'FeatureCollection', features });
 }
 
 window.toggle3D = () => {
   modo3D = !modo3D;
-  const btn = document.getElementById('btn-3d');
-  if (modo3D) {
-    btn.textContent = '3D: ON';
-    mapa.easeTo({ pitch: 60, bearing: -15, duration: 600 });
-  } else {
-    btn.textContent = '3D: OFF';
-    mapa.easeTo({ pitch: 0, bearing: 0, duration: 600 });
-  }
+  document.getElementById('btn-3d').classList.toggle('active', modo3D);
+  document.getElementById('btn-3d').textContent = modo3D ? '3D ON' : '3D OFF';
+  mapa.easeTo({ pitch: modo3D ? 62 : 0, bearing: modo3D ? -15 : 0, duration: 600 });
 };
 
-function obtenerUbicacion() {
-  return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) return reject('sin_geo');
-    navigator.geolocation.getCurrentPosition(
-      (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-      (err) => reject(err),
-      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
-    );
-  });
-}
+window.toggleSatelite = () => {
+  modoSatelite = !modoSatelite;
+  document.getElementById('btn-sat').classList.toggle('active', modoSatelite);
+  mapa.setLayoutProperty('satellite-base', 'visibility', modoSatelite ? 'visible' : 'none');
+  mapa.setLayoutProperty('labels-overlay', 'visibility', modoSatelite ? 'visible' : 'none');
+  mapa.setLayoutProperty('streets-base', 'visibility', modoSatelite ? 'none' : 'visible');
+  document.getElementById('btn-sat').textContent = modoSatelite ? 'SATÉLITE' : 'MAPA';
+};
 
-window.irAMiUbicacionReal = async () => {
-  try {
-    const pos = await obtenerUbicacion();
-    zonaActual = {
-      id: 'mi_ubicacion',
-      nombre: 'Mi ubicación actual',
-      lat: pos.lat,
-      lng: pos.lng
-    };
+window.toggleSoloAbiertas = () => {
+  soloAbiertas = !soloAbiertas;
+  document.getElementById('btn-abiertas').classList.toggle('active', soloAbiertas);
+  actualizarCapaTiendas();
+};
 
-    if (marcadorUsuario) marcadorUsuario.remove();
-    const el = document.createElement('div');
-    el.className = 'mi-ubicacion-punto';
-    marcadorUsuario = new maplibregl.Marker({ element: el })
-      .setLngLat([pos.lng, pos.lat])
-      .addTo(mapa);
+// Rastreo GPS en tiempo real con watchPosition
+window.irAMiUbicacionReal = () => {
+  if (!navigator.geolocation) return alert('Geolocalización no soportada');
+  document.getElementById('gps-address').textContent = 'Buscando señal GPS...';
 
-    mapa.flyTo({
-      center: [pos.lng, pos.lat],
-      zoom: 17,
-      pitch: modo3D ? 60 : 0,
-      bearing: modo3D ? -15 : 0,
-      speed: 1.2,
-      essential: true
-    });
+  if (watchId !== null) navigator.geolocation.clearWatch(watchId);
 
-    mostrarPanelZona(zonaActual);
-  } catch (e) {
-    alert('Activa el permiso de ubicación en tu navegador para ir a tu zona.');
-  }
+  watchId = navigator.geolocation.watchPosition(
+    (pos) => {
+      const lat = pos.coords.latitude;
+      const lng = pos.coords.longitude;
+
+      zonaActual = { id: 'mi_ubicacion', nombre: 'Mi ubicación actual', lat, lng };
+
+      if (!marcadorUsuario) {
+        const el = document.createElement('div');
+        el.className = 'mi-ubicacion-punto';
+        marcadorUsuario = new maplibregl.Marker({ element: el }).setLngLat([lng, lat]).addTo(mapa);
+      } else {
+        marcadorUsuario.setLngLat([lng, lat]);
+      }
+
+      mapa.flyTo({
+        center: [lng, lat],
+        zoom: 17.2,
+        pitch: modo3D ? 62 : 0,
+        bearing: modo3D ? -15 : 0,
+        speed: 1.2,
+        essential: true
+      });
+
+      obtenerDireccion(lat, lng);
+      cargarTiendasYCalles(lat, lng);
+      mostrarPanelZona(zonaActual);
+    },
+    (err) => {
+      alert('Activa el permiso de ubicación en tu navegador.');
+      document.getElementById('gps-address').textContent = 'Permiso de ubicación denegado';
+    },
+    { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
+  );
 };
 
 async function reportar(tipo) {
-  let pos;
-  try {
-    pos = await obtenerUbicacion();
-  } catch {
-    pos = { lat: zonaActual.lat, lng: zonaActual.lng };
-  }
-
+  const pos = marcadorUsuario ? marcadorUsuario.getLngLat() : { lat: zonaActual.lat, lng: zonaActual.lng };
   await addReporte({
     parroquia_id: zonaActual.id,
     tipo,
@@ -302,119 +449,11 @@ async function reportar(tipo) {
     lng: pos.lng,
     sincronizado: navigator.onLine ? 1 : 0
   });
-
-  alert(navigator.onLine
-    ? `Reporte "${tipo === 'sin_luz' ? 'Sin luz' : 'Volvió la luz'}" guardado.`
-    : 'Guardado offline. Se sincronizará al volver la señal.');
-
+  alert(`Reporte "${tipo === 'sin_luz' ? 'SIN LUZ' : 'VOLVIÓ LA LUZ'}" registrado.`);
   actualizarMapa();
   mostrarPanelZona(zonaActual);
 }
 
 async function calcularPrediccion(zonaId) {
   const hace14d = Date.now() - 14 * 24 * 60 * 60 * 1000;
-  const reportes = await getReportes(r => r.parroquia_id === zonaId && r.timestamp >= hace14d);
-  const n = reportes.length;
-  if (n < 3) return { insuficiente: true, n };
-
-  reportes.sort((a, b) => a.timestamp - b.timestamp);
-  const duraciones = [];
-  const horas = [];
-  let inicio = null;
-
-  for (const r of reportes) {
-    if (r.tipo === 'sin_luz' && inicio === null) inicio = r.timestamp;
-    else if (r.tipo === 'volvio_luz' && inicio !== null) {
-      duraciones.push((r.timestamp - inicio) / 60000);
-      horas.push(new Date(r.timestamp).getHours());
-      inicio = null;
-    }
-  }
-
-  const durProm = duraciones.length ? duraciones.reduce((a, b) => a + b, 0) / duraciones.length : null;
-  const horaModal = horas.length ? moda(horas) : null;
-
-  let confianza = 'baja';
-  if (n >= 30) confianza = 'alta';
-  else if (n >= 10) confianza = 'media';
-
-  return {
-    insuficiente: false,
-    n,
-    duracion_promedio_min: durProm ? Math.round(durProm) : null,
-    hora_modal_retorno: horaModal !== null ? `${horaModal}:00` : 'Sin patrón claro',
-    confianza
-  };
-}
-
-function moda(arr) {
-  const f = {};
-  arr.forEach(v => f[v] = (f[v] || 0) + 1);
-  return Object.keys(f).reduce((a, b) => f[a] > f[b] ? a : b);
-}
-
-async function mostrarPanelZona(zona) {
-  document.getElementById('zona-nombre').textContent = zona.nombre;
-  const pred = await calcularPrediccion(zona.id);
-  const div = document.getElementById('zona-prediccion');
-
-  if (pred.insuficiente) {
-    div.innerHTML = `<div class="pred-item">Datos insuficientes (${pred.n} reportes). Reporta para mejorar.</div>`;
-  } else {
-    div.innerHTML = `
-      <div class="pred-item">Basado en <strong>${pred.n} reportes</strong> (14 días)</div>
-      <div class="pred-item">Duración promedio: <strong>${pred.duracion_promedio_min ?? '—'} min</strong></div>
-      <div class="pred-item">Hora típica de retorno: <strong>${pred.hora_modal_retorno}</strong></div>
-      <span class="confianza conf-${pred.confianza}">Confianza ${pred.confianza}</span>
-    `;
-  }
-  document.getElementById('panel-zona').style.display = 'block';
-}
-
-window.cerrarPanel = () => document.getElementById('panel-zona').style.display = 'none';
-
-async function actualizarMapa() {
-  const corte = Date.now() - filtroHoras * 3600000;
-  const reportes = await getReportes(r => r.timestamp >= corte);
-  const estado = {};
-  reportes.sort((a, b) => a.timestamp - b.timestamp).forEach(r => estado[r.parroquia_id] = r.tipo);
-
-  if (mapa && mapa.getSource('zonas')) {
-    const features = ZONAS.map(z => ({
-      type: 'Feature',
-      properties: { id: z.id, nombre: z.nombre, estado: estado[z.id] || 'sin_datos' },
-      geometry: { type: 'Point', coordinates: [z.lng, z.lat] }
-    }));
-    mapa.getSource('zonas').setData({ type: 'FeatureCollection', features });
-    mapa.setPaintProperty('zonas-circles', 'circle-color', [
-      'match', ['get', 'estado'],
-      'sin_luz', '#dc2626',
-      'volvio_luz', '#16a34a',
-      '#64748b'
-    ]);
-  }
-}
-
-function badge() {
-  const b = document.getElementById('status-badge');
-  if (navigator.onLine) { b.textContent = 'Conectado'; b.className = 'badge online'; }
-  else { b.textContent = 'Offline'; b.className = 'badge offline'; }
-}
-window.addEventListener('online', badge);
-window.addEventListener('offline', badge);
-
-document.getElementById('time-slider').addEventListener('input', (e) => {
-  filtroHoras = 168 - parseInt(e.target.value);
-  const d = Math.floor(filtroHoras / 24);
-  document.getElementById('hora-label').textContent = `Hace ${d}d`;
-  actualizarMapa();
-});
-
-abrirDB().then(() => {
-  initMap();
-  badge();
-  actualizarMapa();
-});
-</script>
-</body>
-</html>
+  const reportes = await getReport
