@@ -23,9 +23,6 @@
   .btn-volvio { background: #16a34a; color: white; }
   .btn-zona { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
   .btn-3d { position: absolute; top: 58px; right: 10px; z-index: 15; background: rgba(15,23,42,0.85); color: #f8fafc; border: 1px solid #334155; padding: 8px 12px; border-radius: 8px; font-size: 0.78rem; font-weight: 700; }
-  .btn-mapa { position: absolute; top: 98px; right: 10px; z-index: 15; background: rgba(15,23,42,0.85); color: #f8fafc; border: 1px solid #334155; padding: 8px 12px; border-radius: 8px; font-size: 0.78rem; font-weight: 700; }
-  .btn-abiertas { position: absolute; top: 138px; right: 10px; z-index: 15; background: rgba(6,78,59,0.95); color: #6ee7b7; border: 1px solid #16a34a; padding: 8px 12px; border-radius: 8px; font-size: 0.78rem; font-weight: 700; }
-  .btn-abiertas.off { background: rgba(15,23,42,0.85); color: #94a3b8; border-color: #334155; }
   #panel-zona { position: absolute; top: 52px; right: 8px; left: 8px; max-height: 55vh; overflow-y: auto; z-index: 20; background: rgba(15,23,42,0.97); border: 1px solid #334155; border-radius: 12px; padding: 12px; display: none; }
   #panel-zona h2 { font-size: 0.95rem; margin-bottom: 6px; }
   .pred-item { font-size: 0.78rem; color: #cbd5e1; margin: 4px 0; }
@@ -44,15 +41,11 @@
   <span id="status-badge" class="badge">Conectado</span>
 </div>
 <button class="btn-3d" id="btn-3d" onclick="toggle3D()">3D: ON</button>
-<button class="btn-mapa" id="btn-mapa" onclick="toggleSatelite()">🛰️ Satélite</button>
-<button class="btn-abiertas off" id="btn-abiertas" onclick="toggleSoloAbiertas()">🟢 Abiertas</button>
-
 <div id="panel-zona">
   <button class="close-btn" onclick="cerrarPanel()">✕</button>
   <h2 id="zona-nombre">Zona</h2>
   <div id="zona-prediccion"></div>
 </div>
-
 <div class="bottom-panel">
   <div class="timeline">
     <span id="hora-label">Ahora</span>
@@ -75,9 +68,6 @@ let zonaActual = { id: 'ccs_altamira', nombre: 'Altamira, Caracas', lat: 10.496,
 let filtroHoras = 168;
 let marcadorUsuario = null;
 let modo3D = true;
-let modoSatelite = false;
-let soloAbiertas = false;
-let tiendasData = [];
 
 function abrirDB() {
   return new Promise((resolve, reject) => {
@@ -119,36 +109,6 @@ function getReportes(filtro) {
   });
 }
 
-function estaAbierto(openingHours) {
-  if (!openingHours) return null;
-  const ahora = new Date();
-  const dia = ahora.getDay();
-  const horaActual = ahora.getHours() * 60 + ahora.getMinutes();
-  if (openingHours.includes('24/7')) return true;
-  const bloques = openingHours.split(';').map(s => s.trim().toLowerCase());
-  const diasMap = { su: 0, mo: 1, tu: 2, we: 3, th: 4, fr: 5, sa: 6 };
-  for (const b of bloques) {
-    const m = b.match(/^([a-z,\-]+)\s+(\d{1,2}):(\d{2})-(\d{1,2}):(\d{2})/);
-    if (!m) continue;
-    const [, diasStr, h1, m1, h2, m2] = m;
-    const inicio = parseInt(h1) * 60 + parseInt(m1);
-    const fin = parseInt(h2) * 60 + parseInt(m2);
-    let aplica = false;
-    if (diasStr.includes(',')) {
-      aplica = diasStr.split(',').some(d => diasMap[d] === dia);
-    } else if (diasStr.includes('-')) {
-      const [d1, d2] = diasStr.split('-');
-      const n1 = diasMap[d1], n2 = diasMap[d2];
-      if (n1 <= n2) aplica = dia >= n1 && dia <= n2;
-      else aplica = dia >= n1 || dia <= n2;
-    } else {
-      aplica = diasMap[diasStr] === dia;
-    }
-    if (aplica && horaActual >= inicio && horaActual <= fin) return true;
-  }
-  return false;
-}
-
 const ZONAS = [
   { id: 'ccs_altamira', nombre: 'Altamira, Caracas', lat: 10.496, lng: -66.848 },
   { id: 'ccs_chacao', nombre: 'Chacao, Caracas', lat: 10.496, lng: -66.853 },
@@ -164,16 +124,7 @@ function initMap() {
     style: {
       version: 8,
       sources: {
-        // Mapa callejero realista ESRI (gratis, sin API Key)
-        'calles': {
-          type: 'raster',
-          tiles: [
-            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'
-          ],
-          tileSize: 256,
-          maxzoom: 19
-        },
-        // Satélite ESRI
+        // Satélite con maxzoom 16: así MapLibre estira la imagen hasta zoom 19 sin mostrar "not available"
         'satellite': {
           type: 'raster',
           tiles: [
@@ -182,27 +133,48 @@ function initMap() {
           tileSize: 256,
           maxzoom: 16
         },
-        // Edificios vectoriales 3D OSM
-        'edificios-3d': {
+        // Capa de calles y nombres (OpenStreetMap)
+        'osm-streets': {
+          type: 'raster',
+          tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
+          tileSize: 256,
+          maxzoom: 19
+        },
+        // Capa vectorial para edificios 3D
+        'osm-3d': {
           type: 'vector',
           url: 'https://tiles.openfreemap.org/planet'
         }
       },
       layers: [
-        { id: 'background', type: 'background', paint: { 'background-color': '#f1f5f9' } },
-        { id: 'calles-base', type: 'raster', source: 'calles' },
-        { id: 'satellite-layer', type: 'raster', source: 'satellite', layout: { visibility: 'none' } },
+        // Primero OSM calles (así cuando zoom > 16 se ve el mapa real nítido)
+        { id: 'osm-streets', type: 'raster', source: 'osm-streets', paint: { 'raster-opacity': 1 } },
+        // Satélite encima con opacidad que baja cuando más zoom haces para dejar ver calles
+        {
+          id: 'satellite-base',
+          type: 'raster',
+          source: 'satellite',
+          paint: {
+            'raster-opacity': [
+              'interpolate', ['linear'], ['zoom'],
+              10, 1,
+              15, 0.9,
+              16.5, 0.25
+            ]
+          }
+        },
+        // Edificios 3D encima de todo
         {
           id: 'building-3d',
           type: 'fill-extrusion',
-          source: 'edificios-3d',
+          source: 'osm-3d',
           'source-layer': 'building',
           minzoom: 14,
           paint: {
-            'fill-extrusion-color': '#cbd5e1',
+            'fill-extrusion-color': '#e2e8f0',
             'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 10],
             'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-            'fill-extrusion-opacity': 0.72
+            'fill-extrusion-opacity': 0.75
           }
         }
       ]
@@ -216,6 +188,7 @@ function initMap() {
   });
 
   mapa.on('load', () => {
+    // Relieve 3D
     mapa.addSource('terrain-dem', {
       type: 'raster-dem',
       tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
@@ -225,6 +198,7 @@ function initMap() {
     });
     mapa.setTerrain({ source: 'terrain-dem', exaggeration: 1.2 });
 
+    // Puntos de zonas
     mapa.addSource('zonas', {
       type: 'geojson',
       data: {
@@ -236,6 +210,7 @@ function initMap() {
         }))
       }
     });
+
     mapa.addLayer({
       id: 'zonas-circles',
       type: 'circle',
@@ -247,114 +222,25 @@ function initMap() {
         'circle-stroke-color': '#fff'
       }
     });
+
     mapa.on('click', 'zonas-circles', (e) => {
       const id = e.features[0].properties.id;
       zonaActual = ZONAS.find(z => z.id === id);
       mostrarPanelZona(zonaActual);
     });
-
-    mapa.addSource('tiendas', {
-      type: 'geojson',
-      data: { type: 'FeatureCollection', features: [] }
-    });
-    mapa.addLayer({
-      id: 'tiendas-circles',
-      type: 'circle',
-      source: 'tiendas',
-      paint: {
-        'circle-radius': 7,
-        'circle-color': ['get', 'color'],
-        'circle-stroke-width': 2,
-        'circle-stroke-color': '#fff'
-      }
-    });
-    mapa.addLayer({
-      id: 'tiendas-labels',
-      type: 'symbol',
-      source: 'tiendas',
-      layout: {
-        'text-field': ['get', 'name'],
-        'text-size': 10,
-        'text-offset': [0, 1],
-        'text-anchor': 'top'
-      },
-      paint: { 'text-color': '#0f172a', 'text-halo-color': '#ffffff', 'text-halo-width': 1.3 }
-    });
-
-    mapa.on('click', 'tiendas-circles', (e) => {
-      const p = e.features[0].properties;
-      const estado = p.abierto === 'si' ? '🟢 ABIERTO ahora' : p.abierto === 'no' ? '🔴 CERRADO ahora' : '⚪ Sin horario registrado';
-      alert(`${p.name || 'Tienda'}\n${estado}\n${p.horario ? 'Horario: ' + p.horario : ''}`);
-    });
   });
-}
-
-async function cargarTiendasCercanas(lat, lng) {
-  try {
-    const radio = 1500;
-    const query = `
-      [out:json][timeout:25];
-      (
-        node["shop"](around:${radio},${lat},${lng});
-        node["amenity"~"pharmacy|restaurant|cafe|bank|fuel"](around:${radio},${lat},${lng});
-      );
-      out body;
-    `;
-    const res = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      body: 'data=' + encodeURIComponent(query)
-    });
-    const data = await res.json();
-    tiendasData = data.elements.map(el => {
-      const tags = el.tags || {};
-      const abierto = estaAbierto(tags.opening_hours);
-      const color = abierto === true ? '#16a34a' : abierto === false ? '#dc2626' : '#64748b';
-      return {
-        type: 'Feature',
-        properties: {
-          name: tags.name || tags.brand || 'Tienda',
-          horario: tags.opening_hours || '',
-          abierto: abierto === true ? 'si' : abierto === false ? 'no' : '?',
-          color
-        },
-        geometry: { type: 'Point', coordinates: [el.lon, el.lat] }
-      };
-    });
-    actualizarCapaTiendas();
-  } catch (e) {
-    console.warn('No se pudieron cargar tiendas:', e);
-  }
-}
-
-function actualizarCapaTiendas() {
-  if (!mapa || !mapa.getSource('tiendas')) return;
-  let features = tiendasData;
-  if (soloAbiertas) {
-    features = features.filter(f => f.properties.abierto === 'si');
-  }
-  mapa.getSource('tiendas').setData({ type: 'FeatureCollection', features });
 }
 
 window.toggle3D = () => {
   modo3D = !modo3D;
   const btn = document.getElementById('btn-3d');
-  btn.textContent = modo3D ? '3D: ON' : '3D: OFF';
-  mapa.easeTo({ pitch: modo3D ? 60 : 0, bearing: modo3D ? -15 : 0, duration: 600 });
-};
-
-window.toggleSatelite = () => {
-  modoSatelite = !modoSatelite;
-  const btn = document.getElementById('btn-mapa');
-  mapa.setLayoutProperty('satellite-layer', 'visibility', modoSatelite ? 'visible' : 'none');
-  mapa.setLayoutProperty('calles-base', 'visibility', modoSatelite ? 'none' : 'visible');
-  btn.textContent = modoSatelite ? '🗺️ Mapa' : '🛰️ Satélite';
-};
-
-window.toggleSoloAbiertas = () => {
-  soloAbiertas = !soloAbiertas;
-  const btn = document.getElementById('btn-abiertas');
-  btn.classList.toggle('off', !soloAbiertas);
-  actualizarCapaTiendas();
+  if (modo3D) {
+    btn.textContent = '3D: ON';
+    mapa.easeTo({ pitch: 60, bearing: -15, duration: 600 });
+  } else {
+    btn.textContent = '3D: OFF';
+    mapa.easeTo({ pitch: 0, bearing: 0, duration: 600 });
+  }
 };
 
 function obtenerUbicacion() {
@@ -371,18 +257,23 @@ function obtenerUbicacion() {
 window.irAMiUbicacionReal = async () => {
   try {
     const pos = await obtenerUbicacion();
-    zonaActual = { id: 'mi_ubicacion', nombre: 'Mi ubicación actual', lat: pos.lat, lng: pos.lng };
+    zonaActual = {
+      id: 'mi_ubicacion',
+      nombre: 'Mi ubicación actual',
+      lat: pos.lat,
+      lng: pos.lng
+    };
 
     if (marcadorUsuario) marcadorUsuario.remove();
     const el = document.createElement('div');
     el.className = 'mi-ubicacion-punto';
-    marcadorUsuario = new maplibregl.Marker({ element: el }).setLngLat([pos.lng, pos.lat]).addTo(mapa);
-
-    if (modoSatelite) toggleSatelite();
+    marcadorUsuario = new maplibregl.Marker({ element: el })
+      .setLngLat([pos.lng, pos.lat])
+      .addTo(mapa);
 
     mapa.flyTo({
       center: [pos.lng, pos.lat],
-      zoom: 16.5,
+      zoom: 17,
       pitch: modo3D ? 60 : 0,
       bearing: modo3D ? -15 : 0,
       speed: 1.2,
@@ -390,7 +281,6 @@ window.irAMiUbicacionReal = async () => {
     });
 
     mostrarPanelZona(zonaActual);
-    cargarTiendasCercanas(pos.lat, pos.lng);
   } catch (e) {
     alert('Activa el permiso de ubicación en tu navegador para ir a tu zona.');
   }
@@ -398,8 +288,11 @@ window.irAMiUbicacionReal = async () => {
 
 async function reportar(tipo) {
   let pos;
-  try { pos = await obtenerUbicacion(); }
-  catch { pos = { lat: zonaActual.lat, lng: zonaActual.lng }; }
+  try {
+    pos = await obtenerUbicacion();
+  } catch {
+    pos = { lat: zonaActual.lat, lng: zonaActual.lng };
+  }
 
   await addReporte({
     parroquia_id: zonaActual.id,
