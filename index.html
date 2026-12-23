@@ -117,22 +117,66 @@ function initMap() {
     container: 'map',
     style: {
       version: 8,
+      glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
       sources: {
-        base: {
-          type: 'raster',
-          tiles: ['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],
-          tileSize: 256
+        'osm-3d': {
+          type: 'vector',
+          url: 'https://tiles.openfreemap.org/planet'
         }
       },
-      layers: [{ id: 'base', type: 'raster', source: 'base' }]
+      layers: [
+        // Fondo general
+        { id: 'background', type: 'background', paint: { 'background-color': '#0f172a' } },
+        // Agua
+        { id: 'water', type: 'fill', source: 'osm-3d', 'source-layer': 'water', paint: { 'fill-color': '#1e3a8a' } },
+        // Parques / vegetación
+        { id: 'landcover', type: 'fill', source: 'osm-3d', 'source-layer': 'landcover', paint: { 'fill-color': '#14532d', 'fill-opacity': 0.5 } },
+        // Edificios 3D (se ven cuando haces zoom)
+        {
+          id: 'building-3d',
+          type: 'fill-extrusion',
+          source: 'osm-3d',
+          'source-layer': 'building',
+          minzoom: 13,
+          paint: {
+            'fill-extrusion-color': '#334155',
+            'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 10],
+            'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
+            'fill-extrusion-opacity': 0.85
+          }
+        },
+        // Calles menores
+        { id: 'road-minor', type: 'line', source: 'osm-3d', 'source-layer': 'transportation', filter: ['in', ['get', 'class'], ['literal', ['minor', 'service', 'track']]], paint: { 'line-color': '#475569', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 16, 2] } },
+        // Calles principales
+        { id: 'road-major', type: 'line', source: 'osm-3d', 'source-layer': 'transportation', filter: ['in', ['get', 'class'], ['literal', ['primary', 'secondary', 'tertiary', 'trunk']]], paint: { 'line-color': '#94a3b8', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.8, 14, 3] } },
+        // Autopistas
+        { id: 'road-motorway', type: 'line', source: 'osm-3d', 'source-layer': 'transportation', filter: ['==', ['get', 'class'], 'motorway'], paint: { 'line-color': '#f59e0b', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1, 14, 4] } },
+        // Límites de países
+        { id: 'boundary', type: 'line', source: 'osm-3d', 'source-layer': 'boundary', filter: ['==', ['get', 'admin_level'], 2], paint: { 'line-color': '#64748b', 'line-width': 1.5 } },
+        // Nombres de ciudades
+        { id: 'place-labels', type: 'symbol', source: 'osm-3d', 'source-layer': 'place', layout: { 'text-field': ['get', 'name'], 'text-size': ['interpolate', ['linear'], ['zoom'], 5, 10, 12, 14] }, paint: { 'text-color': '#e2e8f0', 'text-halo-color': '#0f172a', 'text-halo-width': 1 } }
+      ]
     },
     center: [-66.5, 8.0],
     zoom: 5.5,
-    pitch: 45,
-    maxBounds: [[-73.5, 0.5], [-59.5, 12.6]]
+    pitch: 60,
+    bearing: -10,
+    maxBounds: [[-73.5, 0.5], [-59.5, 12.6]],
+    antialias: true
   });
 
+  // Relieve 3D (terreno) usando DEM gratis
   mapa.on('load', () => {
+    mapa.addSource('terrain-dem', {
+      type: 'raster-dem',
+      tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+      encoding: 'terrarium',
+      tileSize: 256,
+      maxzoom: 12
+    });
+    mapa.setTerrain({ source: 'terrain-dem', exaggeration: 1.5 });
+
+    // Capa de zonas (puntos de luz)
     mapa.addSource('zonas', {
       type: 'geojson',
       data: {
@@ -276,7 +320,7 @@ function obtenerUbicacion() {
 }
 
 window.centrarEnMiZona = () => {
-  mapa.flyTo({ center: [zonaActual.lng, zonaActual.lat], zoom: 10, pitch: 45 });
+  mapa.flyTo({ center: [zonaActual.lng, zonaActual.lat], zoom: 16, pitch: 60, bearing: -20 });
   mostrarPanelZona(zonaActual);
 };
 
