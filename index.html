@@ -10,9 +10,8 @@
 
   * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
   body { font-family: 'Share Tech Mono', monospace; background: #020617; color: #38bdf8; overflow: hidden; height: 100vh; }
-  #map { position: absolute; inset: 0; filter: saturate(1.15) contrast(1.05); }
+  #map { position: absolute; inset: 0; }
 
-  /* HUD futurista: marcos y viñeta */
   .hud-frame { position: absolute; inset: 0; pointer-events: none; z-index: 8; border: 2px solid rgba(56,189,248,0.22); box-shadow: inset 0 0 80px rgba(0,0,0,0.75); }
   .hud-corner { position: absolute; width: 24px; height: 24px; border-color: #38bdf8; border-style: solid; pointer-events: none; z-index: 9; }
   .tl { top: 8px; left: 8px; border-width: 3px 0 0 3px; }
@@ -20,27 +19,23 @@
   .bl { bottom: 8px; left: 8px; border-width: 0 0 3px 3px; }
   .br { bottom: 8px; right: 8px; border-width: 0 3px 3px 0; }
 
-  /* Barra superior */
   .top-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 15; background: linear-gradient(180deg, rgba(2,6,23,0.95) 0%, rgba(2,6,23,0.65) 100%); padding: 12px 16px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(56,189,248,0.35); }
   .title-box h1 { font-family: 'Orbitron', sans-serif; font-size: 1rem; font-weight: 900; letter-spacing: 2px; color: #38bdf8; text-shadow: 0 0 12px #38bdf8; }
   .title-box small { font-size: 0.62rem; color: #94a3b8; letter-spacing: 1.5px; }
   .badge { font-family: 'Orbitron', sans-serif; font-size: 0.62rem; padding: 4px 10px; border-radius: 4px; background: rgba(6,78,59,0.8); color: #6ee7b7; border: 1px solid #10b981; box-shadow: 0 0 10px rgba(16,185,129,0.5); }
   .badge.offline { background: rgba(127,29,29,0.8); color: #fca5a5; border-color: #ef4444; box-shadow: 0 0 10px rgba(239,68,68,0.5); }
 
-  /* Panel de dirección GPS en vivo */
   .gps-panel { position: absolute; top: 64px; left: 12px; right: 130px; z-index: 14; background: rgba(2,6,23,0.82); backdrop-filter: blur(8px); border: 1px solid rgba(56,189,248,0.4); border-left: 4px solid #38bdf8; padding: 8px 12px; border-radius: 6px; box-shadow: 0 0 20px rgba(56,189,248,0.15); }
   .gps-panel .label { font-size: 0.62rem; color: #38bdf8; letter-spacing: 1px; text-transform: uppercase; }
   .gps-panel .address { font-size: 0.78rem; color: #f8fafc; margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .gps-panel .coords { font-size: 0.65rem; color: #94a3b8; margin-top: 2px; }
 
-  /* Botones HUD derecha */
   .hud-btns { position: absolute; top: 64px; right: 12px; z-index: 16; display: flex; flex-direction: column; gap: 8px; }
   .hud-btn { font-family: 'Orbitron', sans-serif; background: rgba(2,6,23,0.85); color: #38bdf8; border: 1px solid rgba(56,189,248,0.5); padding: 8px 10px; border-radius: 6px; font-size: 0.68rem; font-weight: 700; letter-spacing: 1px; box-shadow: 0 0 12px rgba(56,189,248,0.18); cursor: pointer; text-align: center; }
   .hud-btn.active { background: rgba(56,189,248,0.22); color: #fff; border-color: #38bdf8; box-shadow: 0 0 16px rgba(56,189,248,0.6); }
   .hud-btn.green { color: #6ee7b7; border-color: #10b981; }
   .hud-btn.green.active { background: rgba(16,185,129,0.28); color: #fff; box-shadow: 0 0 16px rgba(16,185,129,0.6); }
 
-  /* Panel inferior de reportes y línea de tiempo 4D */
   .bottom-panel { position: absolute; bottom: 0; left: 0; right: 0; z-index: 15; background: linear-gradient(0deg, rgba(2,6,23,0.96) 0%, rgba(2,6,23,0.72) 100%); padding: 10px 14px 14px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid rgba(56,189,248,0.35); }
   .timeline { display: flex; align-items: center; gap: 8px; font-size: 0.72rem; color: #94a3b8; }
   .timeline input[type="range"] { flex: 1; accent-color: #38bdf8; height: 4px; }
@@ -50,7 +45,6 @@
   .btn-volvio { background: linear-gradient(135deg, #16a34a, #064e3b); color: #fff; box-shadow: 0 0 14px rgba(22,163,74,0.45); border: 1px solid #4ade80; }
   .btn-zona { background: linear-gradient(135deg, #0284c7, #0f172a); color: #e0f2fe; box-shadow: 0 0 14px rgba(56,189,248,0.45); border: 1px solid #38bdf8; }
 
-  /* Panel de zona / predictor */
   #panel-zona { position: absolute; top: 122px; right: 12px; left: 12px; max-height: 46vh; overflow-y: auto; z-index: 20; background: rgba(2,6,23,0.95); border: 1px solid #38bdf8; border-radius: 10px; padding: 12px; display: none; box-shadow: 0 0 28px rgba(56,189,248,0.35); }
   #panel-zona h2 { font-family: 'Orbitron', sans-serif; font-size: 0.9rem; color: #38bdf8; margin-bottom: 6px; }
   .pred-item { font-size: 0.78rem; color: #cbd5e1; margin: 4px 0; }
@@ -60,7 +54,6 @@
   .conf-alta { background: #064e3b; color: #6ee7b7; }
   .close-btn { float: right; background: none; border: none; color: #38bdf8; font-size: 1.1rem; cursor: pointer; }
 
-  /* Punto GPS en vivo */
   .mi-ubicacion-punto { width: 20px; height: 20px; background: #38bdf8; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 0 6px rgba(56,189,248,0.3), 0 0 18px #38bdf8; animation: pulse 1.8s infinite; }
   @keyframes pulse {
     0% { box-shadow: 0 0 0 0 rgba(56,189,248,0.6), 0 0 18px #38bdf8; }
@@ -94,7 +87,7 @@
 
 <div class="hud-btns">
   <button class="hud-btn active" id="btn-3d" onclick="toggle3D()">3D ON</button>
-  <button class="hud-btn" id="btn-sat" onclick="toggleSatelite()">SATÉLITE</button>
+  <button class="hud-btn active" id="btn-sat" onclick="toggleSatelite()">SATÉLITE</button>
   <button class="hud-btn green" id="btn-abiertas" onclick="toggleSoloAbiertas()">TIENDAS</button>
 </div>
 
@@ -202,46 +195,32 @@ function initMap() {
     style: {
       version: 8,
       sources: {
+        // Satélite ESRI HD (el que ya funcionó)
         'satellite': {
           type: 'raster',
           tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
           tileSize: 256,
           maxzoom: 19
         },
+        // Etiquetas y nombres encima del satélite
         'hybrid-labels': {
           type: 'raster',
           tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],
           tileSize: 256
         },
+        // Calles ESRI (cuando se apaga satélite)
         'streets': {
           type: 'raster',
           tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'],
           tileSize: 256,
           maxzoom: 19
-        },
-        'edificios-3d': {
-          type: 'vector',
-          url: 'https://tiles.openfreemap.org/planet'
         }
       },
       layers: [
         { id: 'background', type: 'background', paint: { 'background-color': '#020617' } },
         { id: 'satellite-base', type: 'raster', source: 'satellite' },
         { id: 'labels-overlay', type: 'raster', source: 'hybrid-labels', paint: { 'raster-opacity': 0.85 } },
-        { id: 'streets-base', type: 'raster', source: 'streets', layout: { visibility: 'none' } },
-        {
-          id: 'building-3d',
-          type: 'fill-extrusion',
-          source: 'edificios-3d',
-          'source-layer': 'building',
-          minzoom: 14,
-          paint: {
-            'fill-extrusion-color': '#38bdf8',
-            'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 12],
-            'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-            'fill-extrusion-opacity': 0.55
-          }
-        }
+        { id: 'streets-base', type: 'raster', source: 'streets', layout: { visibility: 'none' } }
       ]
     },
     center: [-66.5, 8.0],
@@ -314,7 +293,6 @@ function initMap() {
   });
 }
 
-// Obtener dirección real (calle, avenida, ciudad) desde coordenadas usando Nominatim
 async function obtenerDireccion(lat, lng) {
   try {
     const res = await fetch(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat}&lon=${lng}&accept-language=es`);
@@ -329,7 +307,6 @@ async function obtenerDireccion(lat, lng) {
   }
 }
 
-// Cargar tiendas cercanas + nombres de calles
 async function cargarTiendasYCalles(lat, lng) {
   try {
     const radio = 900;
@@ -396,7 +373,6 @@ window.toggleSoloAbiertas = () => {
   actualizarCapaTiendas();
 };
 
-// Rastreo GPS en tiempo real con watchPosition
 window.irAMiUbicacionReal = () => {
   if (!navigator.geolocation) return alert('Geolocalización no soportada');
   document.getElementById('gps-address').textContent = 'Buscando señal GPS...';
@@ -431,7 +407,7 @@ window.irAMiUbicacionReal = () => {
       cargarTiendasYCalles(lat, lng);
       mostrarPanelZona(zonaActual);
     },
-    (err) => {
+    () => {
       alert('Activa el permiso de ubicación en tu navegador.');
       document.getElementById('gps-address').textContent = 'Permiso de ubicación denegado';
     },
@@ -456,4 +432,21 @@ async function reportar(tipo) {
 
 async function calcularPrediccion(zonaId) {
   const hace14d = Date.now() - 14 * 24 * 60 * 60 * 1000;
-  const reportes = await getReport
+  const reportes = await getReportes(r => r.parroquia_id === zonaId && r.timestamp >= hace14d);
+  const n = reportes.length;
+  if (n < 3) return { insuficiente: true, n };
+  reportes.sort((a, b) => a.timestamp - b.timestamp);
+  const duraciones = [], horas = [];
+  let inicio = null;
+  for (const r of reportes) {
+    if (r.tipo === 'sin_luz' && inicio === null) inicio = r.timestamp;
+    else if (r.tipo === 'volvio_luz' && inicio !== null) {
+      duraciones.push((r.timestamp - inicio) / 60000);
+      horas.push(new Date(r.timestamp).getHours());
+      inicio = null;
+    }
+  }
+  const durProm = duraciones.length ? duraciones.reduce((a, b) => a + b, 0) / duraciones.length : null;
+  const horaModal = horas.length ? horas.sort((a,b) => horas.filter(v => v===b).length - horas.filter(v => v===a).length)[0] : null;
+  let confianza = n >= 30 ? 'alta' : n >= 10 ? 'media' : 'baja';
+  return { insuficiente: false, n, duraci
