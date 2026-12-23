@@ -9,12 +9,12 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; overflow: hidden; height: 100vh; }
   #map { position: absolute; inset: 0; }
-  .top-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 10; background: rgba(15,23,42,0.88); backdrop-filter: blur(6px); padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.1); }
+  .top-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 10; background: rgba(15,23,42,0.88); padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.1); }
   .top-bar h1 { font-size: 0.95rem; }
   .badge { font-size: 0.68rem; padding: 3px 8px; border-radius: 999px; background: #1e293b; color: #94a3b8; }
   .badge.online { background: #064e3b; color: #6ee7b7; }
   .badge.offline { background: #7f1d1d; color: #fca5a5; }
-  .bottom-panel { position: absolute; bottom: 0; left: 0; right: 0; z-index: 10; background: rgba(15,23,42,0.94); backdrop-filter: blur(6px); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid rgba(255,255,255,0.1); }
+  .bottom-panel { position: absolute; bottom: 0; left: 0; right: 0; z-index: 10; background: rgba(15,23,42,0.94); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid rgba(255,255,255,0.1); }
   .timeline { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; }
   .timeline input[type="range"] { flex: 1; accent-color: #38bdf8; }
   .actions { display: flex; gap: 8px; }
@@ -22,6 +22,7 @@
   .btn-sinluz { background: #dc2626; color: white; }
   .btn-volvio { background: #16a34a; color: white; }
   .btn-zona { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+  .btn-3d { position: absolute; top: 58px; right: 10px; z-index: 15; background: rgba(15,23,42,0.85); color: #f8fafc; border: 1px solid #334155; padding: 8px 12px; border-radius: 8px; font-size: 0.78rem; font-weight: 700; }
   #panel-zona { position: absolute; top: 52px; right: 8px; left: 8px; max-height: 55vh; overflow-y: auto; z-index: 20; background: rgba(15,23,42,0.97); border: 1px solid #334155; border-radius: 12px; padding: 12px; display: none; }
   #panel-zona h2 { font-size: 0.95rem; margin-bottom: 6px; }
   .pred-item { font-size: 0.78rem; color: #cbd5e1; margin: 4px 0; }
@@ -30,7 +31,7 @@
   .conf-media { background: #1e3a8a; color: #93c5fd; }
   .conf-alta { background: #064e3b; color: #6ee7b7; }
   .close-btn { float: right; background: none; border: none; color: #94a3b8; font-size: 1.1rem; }
-  .mi-ubicacion-punto { width: 18px; height: 18px; background: #38bdf8; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 10px #38bdf8; cursor: pointer; }
+  .mi-ubicacion-punto { width: 18px; height: 18px; background: #38bdf8; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 12px #38bdf8; }
 </style>
 </head>
 <body>
@@ -39,6 +40,7 @@
   <h1>⚡ LuzVzla 4D</h1>
   <span id="status-badge" class="badge">Conectado</span>
 </div>
+<button class="btn-3d" id="btn-3d" onclick="toggle3D()">3D: ON</button>
 <div id="panel-zona">
   <button class="close-btn" onclick="cerrarPanel()">✕</button>
   <h2 id="zona-nombre">Zona</h2>
@@ -62,9 +64,10 @@
 const DB_NAME = 'luzvzla_db';
 let db;
 let mapa;
-let zonaActual = { id: 'mi_ubicacion', nombre: 'Mi ubicación', lat: 10.496, lng: -66.848 };
+let zonaActual = { id: 'ccs_altamira', nombre: 'Altamira, Caracas', lat: 10.496, lng: -66.848 };
 let filtroHoras = 168;
 let marcadorUsuario = null;
+let modo3D = true;
 
 function abrirDB() {
   return new Promise((resolve, reject) => {
@@ -106,7 +109,6 @@ function getReportes(filtro) {
   });
 }
 
-// Zonas de referencia (puntos principales de Venezuela)
 const ZONAS = [
   { id: 'ccs_altamira', nombre: 'Altamira, Caracas', lat: 10.496, lng: -66.848 },
   { id: 'ccs_chacao', nombre: 'Chacao, Caracas', lat: 10.496, lng: -66.853 },
@@ -122,68 +124,27 @@ function initMap() {
     style: {
       version: 8,
       sources: {
-        // Imagen satelital realista (Esri World Imagery)
+        // Satélite real HD (carga rápida)
         'satellite': {
           type: 'raster',
           tiles: [
             'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
           ],
           tileSize: 256,
-          attribution: 'Esri, Maxar, Earthstar Geographics'
+          maxzoom: 19
         },
-        // Calles y etiquetas realistas encima del satélite
-        'streets-labels': {
+        // Capa de nombres de calles y lugares
+        'labels': {
           type: 'raster',
           tiles: [
             'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'
           ],
           tileSize: 256
-        },
-        // Capa vectorial para edificios 3D
-        'osm-3d': {
-          type: 'vector',
-          url: 'https://tiles.openfreemap.org/planet'
         }
       },
       layers: [
-        {
-          id: 'satellite-base',
-          type: 'raster',
-          source: 'satellite'
-        },
-        {
-          id: 'labels-overlay',
-          type: 'raster',
-          source: 'streets-labels',
-          paint: { 'raster-opacity': 0.75 }
-        },
-        // Edificios 3D realistas sobre el satélite
-        {
-          id: 'building-3d',
-          type: 'fill-extrusion',
-          source: 'osm-3d',
-          'source-layer': 'building',
-          minzoom: 14,
-          paint: {
-            'fill-extrusion-color': '#cbd5e1',
-            'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 12],
-            'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-            'fill-extrusion-opacity': 0.75
-          }
-        },
-        // Calles vectoriales para que se vean nítidas de cerca
-        {
-          id: 'roads-overlay',
-          type: 'line',
-          source: 'osm-3d',
-          'source-layer': 'transportation',
-          minzoom: 13,
-          paint: {
-            'line-color': '#ffffff',
-            'line-opacity': 0.45,
-            'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.5, 17, 3]
-          }
-        }
+        { id: 'satellite-base', type: 'raster', source: 'satellite' },
+        { id: 'labels-overlay', type: 'raster', source: 'labels', paint: { 'raster-opacity': 0.65 } }
       ]
     },
     center: [-66.5, 8.0],
@@ -195,17 +156,17 @@ function initMap() {
   });
 
   mapa.on('load', () => {
-    // Relieve real 3D (montañas y valles)
+    // Relieve 3D suave para las montañas (más ligero)
     mapa.addSource('terrain-dem', {
       type: 'raster-dem',
       tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
       encoding: 'terrarium',
       tileSize: 256,
-      maxzoom: 12
+      maxzoom: 11
     });
-    mapa.setTerrain({ source: 'terrain-dem', exaggeration: 1.4 });
+    mapa.setTerrain({ source: 'terrain-dem', exaggeration: 1.2 });
 
-    // Capa de puntos de zonas
+    // Puntos de zonas
     mapa.addSource('zonas', {
       type: 'geojson',
       data: {
@@ -238,36 +199,39 @@ function initMap() {
   });
 }
 
-// Geolocalización real del usuario
+window.toggle3D = () => {
+  modo3D = !modo3D;
+  const btn = document.getElementById('btn-3d');
+  if (modo3D) {
+    btn.textContent = '3D: ON';
+    mapa.easeTo({ pitch: 60, bearing: -15, duration: 600 });
+  } else {
+    btn.textContent = '3D: OFF';
+    mapa.easeTo({ pitch: 0, bearing: 0, duration: 600 });
+  }
+};
+
 function obtenerUbicacion() {
   return new Promise((resolve, reject) => {
-    if (!navigator.geolocation) {
-      alert('Tu navegador no soporta geolocalización.');
-      return reject('sin_geo');
-    }
+    if (!navigator.geolocation) return reject('sin_geo');
     navigator.geolocation.getCurrentPosition(
       (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-      (err) => {
-        alert('Activa el permiso de ubicación en tu navegador para usar tu posición real.');
-        reject(err);
-      },
+      (err) => reject(err),
       { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
     );
   });
 }
 
-// Botón "📍 Mi zona" — va a la ubicación real y activa vista 3D de edificios
 window.irAMiUbicacionReal = async () => {
   try {
     const pos = await obtenerUbicacion();
     zonaActual = {
-      id: 'mi_ubicacion_' + Math.round(pos.lat * 1000) + '_' + Math.round(pos.lng * 1000),
+      id: 'mi_ubicacion',
       nombre: 'Mi ubicación actual',
       lat: pos.lat,
       lng: pos.lng
     };
 
-    // Colocar marcador azul en tu posición
     if (marcadorUsuario) marcadorUsuario.remove();
     const el = document.createElement('div');
     el.className = 'mi-ubicacion-punto';
@@ -275,20 +239,18 @@ window.irAMiUbicacionReal = async () => {
       .setLngLat([pos.lng, pos.lat])
       .addTo(mapa);
 
-    // Volar a tu ubicación con vista 3D inclinada y zoom de edificios
     mapa.flyTo({
       center: [pos.lng, pos.lat],
-      zoom: 17,
-      pitch: 65,
-      bearing: -20,
+      zoom: 16.5,
+      pitch: modo3D ? 60 : 0,
+      bearing: modo3D ? -15 : 0,
       speed: 1.2,
       essential: true
     });
 
-    // Mostrar panel de tu zona
     mostrarPanelZona(zonaActual);
   } catch (e) {
-    console.warn('No se pudo obtener ubicación:', e);
+    alert('Activa el permiso de ubicación en tu navegador para ir a tu zona.');
   }
 };
 
@@ -300,7 +262,6 @@ async function reportar(tipo) {
     pos = { lat: zonaActual.lat, lng: zonaActual.lng };
   }
 
-  // Asociar reporte a la zona más cercana si es un punto de referencia, o a "mi_ubicacion"
   await addReporte({
     parroquia_id: zonaActual.id,
     tipo,
@@ -311,7 +272,7 @@ async function reportar(tipo) {
   });
 
   alert(navigator.onLine
-    ? `Reporte "${tipo === 'sin_luz' ? 'Sin luz' : 'Volvió la luz'}" guardado en tu zona.`
+    ? `Reporte "${tipo === 'sin_luz' ? 'Sin luz' : 'Volvió la luz'}" guardado.`
     : 'Guardado offline. Se sincronizará al volver la señal.');
 
   actualizarMapa();
