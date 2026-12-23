@@ -9,12 +9,12 @@
   * { box-sizing: border-box; margin: 0; padding: 0; }
   body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; overflow: hidden; height: 100vh; }
   #map { position: absolute; inset: 0; }
-  .top-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 10; background: rgba(15,23,42,0.92); padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b; }
+  .top-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 10; background: rgba(15,23,42,0.88); backdrop-filter: blur(6px); padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(255,255,255,0.1); }
   .top-bar h1 { font-size: 0.95rem; }
   .badge { font-size: 0.68rem; padding: 3px 8px; border-radius: 999px; background: #1e293b; color: #94a3b8; }
   .badge.online { background: #064e3b; color: #6ee7b7; }
   .badge.offline { background: #7f1d1d; color: #fca5a5; }
-  .bottom-panel { position: absolute; bottom: 0; left: 0; right: 0; z-index: 10; background: rgba(15,23,42,0.96); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #1e293b; }
+  .bottom-panel { position: absolute; bottom: 0; left: 0; right: 0; z-index: 10; background: rgba(15,23,42,0.94); backdrop-filter: blur(6px); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid rgba(255,255,255,0.1); }
   .timeline { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; }
   .timeline input[type="range"] { flex: 1; accent-color: #38bdf8; }
   .actions { display: flex; gap: 8px; }
@@ -22,7 +22,7 @@
   .btn-sinluz { background: #dc2626; color: white; }
   .btn-volvio { background: #16a34a; color: white; }
   .btn-zona { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
-  #panel-zona { position: absolute; top: 52px; right: 8px; left: 8px; max-height: 55vh; overflow-y: auto; z-index: 20; background: rgba(15,23,42,0.98); border: 1px solid #334155; border-radius: 12px; padding: 12px; display: none; }
+  #panel-zona { position: absolute; top: 52px; right: 8px; left: 8px; max-height: 55vh; overflow-y: auto; z-index: 20; background: rgba(15,23,42,0.97); border: 1px solid #334155; border-radius: 12px; padding: 12px; display: none; }
   #panel-zona h2 { font-size: 0.95rem; margin-bottom: 6px; }
   .pred-item { font-size: 0.78rem; color: #cbd5e1; margin: 4px 0; }
   .confianza { font-size: 0.72rem; padding: 2px 8px; border-radius: 999px; display: inline-block; margin-top: 4px; }
@@ -30,6 +30,7 @@
   .conf-media { background: #1e3a8a; color: #93c5fd; }
   .conf-alta { background: #064e3b; color: #6ee7b7; }
   .close-btn { float: right; background: none; border: none; color: #94a3b8; font-size: 1.1rem; }
+  .mi-ubicacion-punto { width: 18px; height: 18px; background: #38bdf8; border: 3px solid #fff; border-radius: 50%; box-shadow: 0 0 10px #38bdf8; cursor: pointer; }
 </style>
 </head>
 <body>
@@ -52,7 +53,7 @@
   <div class="actions">
     <button class="btn btn-sinluz" onclick="reportar('sin_luz')">🔴 Sin luz</button>
     <button class="btn btn-volvio" onclick="reportar('volvio_luz')">🟢 Volvió</button>
-    <button class="btn btn-zona" onclick="centrarEnMiZona()">📍 Mi zona</button>
+    <button class="btn btn-zona" onclick="irAMiUbicacionReal()">📍 Mi zona</button>
   </div>
 </div>
 
@@ -60,6 +61,10 @@
 <script>
 const DB_NAME = 'luzvzla_db';
 let db;
+let mapa;
+let zonaActual = { id: 'mi_ubicacion', nombre: 'Mi ubicación', lat: 10.496, lng: -66.848 };
+let filtroHoras = 168;
+let marcadorUsuario = null;
 
 function abrirDB() {
   return new Promise((resolve, reject) => {
@@ -101,6 +106,7 @@ function getReportes(filtro) {
   });
 }
 
+// Zonas de referencia (puntos principales de Venezuela)
 const ZONAS = [
   { id: 'ccs_altamira', nombre: 'Altamira, Caracas', lat: 10.496, lng: -66.848 },
   { id: 'ccs_chacao', nombre: 'Chacao, Caracas', lat: 10.496, lng: -66.853 },
@@ -110,63 +116,86 @@ const ZONAS = [
   { id: 'merida_1', nombre: 'Mérida Centro', lat: 8.598, lng: -71.145 }
 ];
 
-let mapa, zonaActual = ZONAS[0], filtroHoras = 168;
-
 function initMap() {
   mapa = new maplibregl.Map({
     container: 'map',
     style: {
       version: 8,
-      glyphs: 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf',
       sources: {
+        // Imagen satelital realista (Esri World Imagery)
+        'satellite': {
+          type: 'raster',
+          tiles: [
+            'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'
+          ],
+          tileSize: 256,
+          attribution: 'Esri, Maxar, Earthstar Geographics'
+        },
+        // Calles y etiquetas realistas encima del satélite
+        'streets-labels': {
+          type: 'raster',
+          tiles: [
+            'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'
+          ],
+          tileSize: 256
+        },
+        // Capa vectorial para edificios 3D
         'osm-3d': {
           type: 'vector',
           url: 'https://tiles.openfreemap.org/planet'
         }
       },
       layers: [
-        // Fondo general
-        { id: 'background', type: 'background', paint: { 'background-color': '#0f172a' } },
-        // Agua
-        { id: 'water', type: 'fill', source: 'osm-3d', 'source-layer': 'water', paint: { 'fill-color': '#1e3a8a' } },
-        // Parques / vegetación
-        { id: 'landcover', type: 'fill', source: 'osm-3d', 'source-layer': 'landcover', paint: { 'fill-color': '#14532d', 'fill-opacity': 0.5 } },
-        // Edificios 3D (se ven cuando haces zoom)
+        {
+          id: 'satellite-base',
+          type: 'raster',
+          source: 'satellite'
+        },
+        {
+          id: 'labels-overlay',
+          type: 'raster',
+          source: 'streets-labels',
+          paint: { 'raster-opacity': 0.75 }
+        },
+        // Edificios 3D realistas sobre el satélite
         {
           id: 'building-3d',
           type: 'fill-extrusion',
           source: 'osm-3d',
           'source-layer': 'building',
-          minzoom: 13,
+          minzoom: 14,
           paint: {
-            'fill-extrusion-color': '#334155',
-            'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 10],
+            'fill-extrusion-color': '#cbd5e1',
+            'fill-extrusion-height': ['coalesce', ['get', 'render_height'], 12],
             'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], 0],
-            'fill-extrusion-opacity': 0.85
+            'fill-extrusion-opacity': 0.75
           }
         },
-        // Calles menores
-        { id: 'road-minor', type: 'line', source: 'osm-3d', 'source-layer': 'transportation', filter: ['in', ['get', 'class'], ['literal', ['minor', 'service', 'track']]], paint: { 'line-color': '#475569', 'line-width': ['interpolate', ['linear'], ['zoom'], 12, 0.5, 16, 2] } },
-        // Calles principales
-        { id: 'road-major', type: 'line', source: 'osm-3d', 'source-layer': 'transportation', filter: ['in', ['get', 'class'], ['literal', ['primary', 'secondary', 'tertiary', 'trunk']]], paint: { 'line-color': '#94a3b8', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.8, 14, 3] } },
-        // Autopistas
-        { id: 'road-motorway', type: 'line', source: 'osm-3d', 'source-layer': 'transportation', filter: ['==', ['get', 'class'], 'motorway'], paint: { 'line-color': '#f59e0b', 'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1, 14, 4] } },
-        // Límites de países
-        { id: 'boundary', type: 'line', source: 'osm-3d', 'source-layer': 'boundary', filter: ['==', ['get', 'admin_level'], 2], paint: { 'line-color': '#64748b', 'line-width': 1.5 } },
-        // Nombres de ciudades
-        { id: 'place-labels', type: 'symbol', source: 'osm-3d', 'source-layer': 'place', layout: { 'text-field': ['get', 'name'], 'text-size': ['interpolate', ['linear'], ['zoom'], 5, 10, 12, 14] }, paint: { 'text-color': '#e2e8f0', 'text-halo-color': '#0f172a', 'text-halo-width': 1 } }
+        // Calles vectoriales para que se vean nítidas de cerca
+        {
+          id: 'roads-overlay',
+          type: 'line',
+          source: 'osm-3d',
+          'source-layer': 'transportation',
+          minzoom: 13,
+          paint: {
+            'line-color': '#ffffff',
+            'line-opacity': 0.45,
+            'line-width': ['interpolate', ['linear'], ['zoom'], 13, 0.5, 17, 3]
+          }
+        }
       ]
     },
     center: [-66.5, 8.0],
-    zoom: 5.5,
-    pitch: 60,
-    bearing: -10,
+    zoom: 6,
+    pitch: 55,
+    bearing: -15,
     maxBounds: [[-73.5, 0.5], [-59.5, 12.6]],
     antialias: true
   });
 
-  // Relieve 3D (terreno) usando DEM gratis
   mapa.on('load', () => {
+    // Relieve real 3D (montañas y valles)
     mapa.addSource('terrain-dem', {
       type: 'raster-dem',
       tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
@@ -174,9 +203,9 @@ function initMap() {
       tileSize: 256,
       maxzoom: 12
     });
-    mapa.setTerrain({ source: 'terrain-dem', exaggeration: 1.5 });
+    mapa.setTerrain({ source: 'terrain-dem', exaggeration: 1.4 });
 
-    // Capa de zonas (puntos de luz)
+    // Capa de puntos de zonas
     mapa.addSource('zonas', {
       type: 'geojson',
       data: {
@@ -188,17 +217,19 @@ function initMap() {
         }))
       }
     });
+
     mapa.addLayer({
       id: 'zonas-circles',
       type: 'circle',
       source: 'zonas',
       paint: {
-        'circle-radius': 12,
+        'circle-radius': 11,
         'circle-color': '#64748b',
         'circle-stroke-width': 2,
         'circle-stroke-color': '#fff'
       }
     });
+
     mapa.on('click', 'zonas-circles', (e) => {
       const id = e.features[0].properties.id;
       zonaActual = ZONAS.find(z => z.id === id);
@@ -207,8 +238,69 @@ function initMap() {
   });
 }
 
+// Geolocalización real del usuario
+function obtenerUbicacion() {
+  return new Promise((resolve, reject) => {
+    if (!navigator.geolocation) {
+      alert('Tu navegador no soporta geolocalización.');
+      return reject('sin_geo');
+    }
+    navigator.geolocation.getCurrentPosition(
+      (pos) => resolve({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
+      (err) => {
+        alert('Activa el permiso de ubicación en tu navegador para usar tu posición real.');
+        reject(err);
+      },
+      { enableHighAccuracy: true, timeout: 8000, maximumAge: 0 }
+    );
+  });
+}
+
+// Botón "📍 Mi zona" — va a la ubicación real y activa vista 3D de edificios
+window.irAMiUbicacionReal = async () => {
+  try {
+    const pos = await obtenerUbicacion();
+    zonaActual = {
+      id: 'mi_ubicacion_' + Math.round(pos.lat * 1000) + '_' + Math.round(pos.lng * 1000),
+      nombre: 'Mi ubicación actual',
+      lat: pos.lat,
+      lng: pos.lng
+    };
+
+    // Colocar marcador azul en tu posición
+    if (marcadorUsuario) marcadorUsuario.remove();
+    const el = document.createElement('div');
+    el.className = 'mi-ubicacion-punto';
+    marcadorUsuario = new maplibregl.Marker({ element: el })
+      .setLngLat([pos.lng, pos.lat])
+      .addTo(mapa);
+
+    // Volar a tu ubicación con vista 3D inclinada y zoom de edificios
+    mapa.flyTo({
+      center: [pos.lng, pos.lat],
+      zoom: 17,
+      pitch: 65,
+      bearing: -20,
+      speed: 1.2,
+      essential: true
+    });
+
+    // Mostrar panel de tu zona
+    mostrarPanelZona(zonaActual);
+  } catch (e) {
+    console.warn('No se pudo obtener ubicación:', e);
+  }
+};
+
 async function reportar(tipo) {
-  const pos = await obtenerUbicacion();
+  let pos;
+  try {
+    pos = await obtenerUbicacion();
+  } catch {
+    pos = { lat: zonaActual.lat, lng: zonaActual.lng };
+  }
+
+  // Asociar reporte a la zona más cercana si es un punto de referencia, o a "mi_ubicacion"
   await addReporte({
     parroquia_id: zonaActual.id,
     tipo,
@@ -217,10 +309,13 @@ async function reportar(tipo) {
     lng: pos.lng,
     sincronizado: navigator.onLine ? 1 : 0
   });
+
   alert(navigator.onLine
-    ? `Reporte "${tipo === 'sin_luz' ? 'Sin luz' : 'Volvió la luz'}" guardado.`
+    ? `Reporte "${tipo === 'sin_luz' ? 'Sin luz' : 'Volvió la luz'}" guardado en tu zona.`
     : 'Guardado offline. Se sincronizará al volver la señal.');
+
   actualizarMapa();
+  mostrarPanelZona(zonaActual);
 }
 
 async function calcularPrediccion(zonaId) {
@@ -266,7 +361,6 @@ function moda(arr) {
 }
 
 async function mostrarPanelZona(zona) {
-  zonaActual = zona;
   document.getElementById('zona-nombre').textContent = zona.nombre;
   const pred = await calcularPrediccion(zona.id);
   const div = document.getElementById('zona-prediccion');
@@ -307,22 +401,6 @@ async function actualizarMapa() {
     ]);
   }
 }
-
-function obtenerUbicacion() {
-  return new Promise((resolve) => {
-    if (!navigator.geolocation) return resolve({ lat: zonaActual.lat, lng: zonaActual.lng });
-    navigator.geolocation.getCurrentPosition(
-      p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
-      () => resolve({ lat: zonaActual.lat, lng: zonaActual.lng }),
-      { timeout: 3000 }
-    );
-  });
-}
-
-window.centrarEnMiZona = () => {
-  mapa.flyTo({ center: [zonaActual.lng, zonaActual.lat], zoom: 16, pitch: 60, bearing: -20 });
-  mostrarPanelZona(zonaActual);
-};
 
 function badge() {
   const b = document.getElementById('status-badge');
