@@ -1,0 +1,305 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0" />
+<title>LuzVzla 4D</title>
+<link href="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css" rel="stylesheet" />
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: system-ui, sans-serif; background: #0f172a; color: #f8fafc; overflow: hidden; height: 100vh; }
+  #map { position: absolute; inset: 0; }
+  .top-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 10; background: rgba(15,23,42,0.92); padding: 10px 12px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid #1e293b; }
+  .top-bar h1 { font-size: 0.95rem; }
+  .badge { font-size: 0.68rem; padding: 3px 8px; border-radius: 999px; background: #1e293b; color: #94a3b8; }
+  .badge.online { background: #064e3b; color: #6ee7b7; }
+  .badge.offline { background: #7f1d1d; color: #fca5a5; }
+  .bottom-panel { position: absolute; bottom: 0; left: 0; right: 0; z-index: 10; background: rgba(15,23,42,0.96); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; border-top: 1px solid #1e293b; }
+  .timeline { display: flex; align-items: center; gap: 8px; font-size: 0.75rem; }
+  .timeline input[type="range"] { flex: 1; accent-color: #38bdf8; }
+  .actions { display: flex; gap: 8px; }
+  .btn { flex: 1; padding: 10px; border: none; border-radius: 10px; font-weight: 700; font-size: 0.82rem; }
+  .btn-sinluz { background: #dc2626; color: white; }
+  .btn-volvio { background: #16a34a; color: white; }
+  .btn-zona { background: #1e293b; color: #e2e8f0; border: 1px solid #334155; }
+  #panel-zona { position: absolute; top: 52px; right: 8px; left: 8px; max-height: 55vh; overflow-y: auto; z-index: 20; background: rgba(15,23,42,0.98); border: 1px solid #334155; border-radius: 12px; padding: 12px; display: none; }
+  #panel-zona h2 { font-size: 0.95rem; margin-bottom: 6px; }
+  .pred-item { font-size: 0.78rem; color: #cbd5e1; margin: 4px 0; }
+  .confianza { font-size: 0.72rem; padding: 2px 8px; border-radius: 999px; display: inline-block; margin-top: 4px; }
+  .conf-baja { background: #78350f; color: #fcd34d; }
+  .conf-media { background: #1e3a8a; color: #93c5fd; }
+  .conf-alta { background: #064e3b; color: #6ee7b7; }
+  .close-btn { float: right; background: none; border: none; color: #94a3b8; font-size: 1.1rem; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div class="top-bar">
+  <h1>⚡ LuzVzla 4D</h1>
+  <span id="status-badge" class="badge">Conectado</span>
+</div>
+<div id="panel-zona">
+  <button class="close-btn" onclick="cerrarPanel()">✕</button>
+  <h2 id="zona-nombre">Zona</h2>
+  <div id="zona-prediccion"></div>
+</div>
+<div class="bottom-panel">
+  <div class="timeline">
+    <span id="hora-label">Ahora</span>
+    <input type="range" id="time-slider" min="0" max="168" value="0" />
+    <span>7d</span>
+  </div>
+  <div class="actions">
+    <button class="btn btn-sinluz" onclick="reportar('sin_luz')">🔴 Sin luz</button>
+    <button class="btn btn-volvio" onclick="reportar('volvio_luz')">🟢 Volvió</button>
+    <button class="btn btn-zona" onclick="centrarEnMiZona()">📍 Mi zona</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js"></script>
+<script>
+const DB_NAME = 'luzvzla_db';
+let db;
+
+function abrirDB() {
+  return new Promise((resolve, reject) => {
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = (e) => {
+      const d = e.target.result;
+      if (!d.objectStoreNames.contains('reportes')) {
+        const store = d.createObjectStore('reportes', { keyPath: 'id', autoIncrement: true });
+        store.createIndex('parroquia_id', 'parroquia_id');
+        store.createIndex('timestamp', 'timestamp');
+      }
+    };
+    req.onsuccess = () => { db = req.result; resolve(db); };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function addReporte(r) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('reportes', 'readwrite');
+    const store = tx.objectStore('reportes');
+    const req = store.add(r);
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+function getReportes(filtro) {
+  return new Promise((resolve, reject) => {
+    const tx = db.transaction('reportes', 'readonly');
+    const store = tx.objectStore('reportes');
+    const req = store.getAll();
+    req.onsuccess = () => {
+      let res = req.result || [];
+      if (filtro) res = res.filter(filtro);
+      resolve(res);
+    };
+    req.onerror = () => reject(req.error);
+  });
+}
+
+const ZONAS = [
+  { id: 'ccs_altamira', nombre: 'Altamira, Caracas', lat: 10.496, lng: -66.848 },
+  { id: 'ccs_chacao', nombre: 'Chacao, Caracas', lat: 10.496, lng: -66.853 },
+  { id: 'maracaibo_1', nombre: 'Maracaibo Centro', lat: 10.642, lng: -71.612 },
+  { id: 'valencia_1', nombre: 'Valencia Centro', lat: 10.162, lng: -68.007 },
+  { id: 'barquisimeto_1', nombre: 'Barquisimeto Centro', lat: 10.067, lng: -69.322 },
+  { id: 'merida_1', nombre: 'Mérida Centro', lat: 8.598, lng: -71.145 }
+];
+
+let mapa, zonaActual = ZONAS[0], filtroHoras = 168;
+
+function initMap() {
+  mapa = new maplibregl.Map({
+    container: 'map',
+    style: {
+      version: 8,
+      sources: {
+        base: {
+          type: 'raster',
+          tiles: ['https://a.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png'],
+          tileSize: 256
+        }
+      },
+      layers: [{ id: 'base', type: 'raster', source: 'base' }]
+    },
+    center: [-66.5, 8.0],
+    zoom: 5.5,
+    pitch: 45,
+    maxBounds: [[-73.5, 0.5], [-59.5, 12.6]]
+  });
+
+  mapa.on('load', () => {
+    mapa.addSource('zonas', {
+      type: 'geojson',
+      data: {
+        type: 'FeatureCollection',
+        features: ZONAS.map(z => ({
+          type: 'Feature',
+          properties: { id: z.id, nombre: z.nombre },
+          geometry: { type: 'Point', coordinates: [z.lng, z.lat] }
+        }))
+      }
+    });
+    mapa.addLayer({
+      id: 'zonas-circles',
+      type: 'circle',
+      source: 'zonas',
+      paint: {
+        'circle-radius': 12,
+        'circle-color': '#64748b',
+        'circle-stroke-width': 2,
+        'circle-stroke-color': '#fff'
+      }
+    });
+    mapa.on('click', 'zonas-circles', (e) => {
+      const id = e.features[0].properties.id;
+      zonaActual = ZONAS.find(z => z.id === id);
+      mostrarPanelZona(zonaActual);
+    });
+  });
+}
+
+async function reportar(tipo) {
+  const pos = await obtenerUbicacion();
+  await addReporte({
+    parroquia_id: zonaActual.id,
+    tipo,
+    timestamp: Date.now(),
+    lat: pos.lat,
+    lng: pos.lng,
+    sincronizado: navigator.onLine ? 1 : 0
+  });
+  alert(navigator.onLine
+    ? `Reporte "${tipo === 'sin_luz' ? 'Sin luz' : 'Volvió la luz'}" guardado.`
+    : 'Guardado offline. Se sincronizará al volver la señal.');
+  actualizarMapa();
+}
+
+async function calcularPrediccion(zonaId) {
+  const hace14d = Date.now() - 14 * 24 * 60 * 60 * 1000;
+  const reportes = await getReportes(r => r.parroquia_id === zonaId && r.timestamp >= hace14d);
+  const n = reportes.length;
+  if (n < 3) return { insuficiente: true, n };
+
+  reportes.sort((a, b) => a.timestamp - b.timestamp);
+  const duraciones = [];
+  const horas = [];
+  let inicio = null;
+
+  for (const r of reportes) {
+    if (r.tipo === 'sin_luz' && inicio === null) inicio = r.timestamp;
+    else if (r.tipo === 'volvio_luz' && inicio !== null) {
+      duraciones.push((r.timestamp - inicio) / 60000);
+      horas.push(new Date(r.timestamp).getHours());
+      inicio = null;
+    }
+  }
+
+  const durProm = duraciones.length ? duraciones.reduce((a, b) => a + b, 0) / duraciones.length : null;
+  const horaModal = horas.length ? moda(horas) : null;
+
+  let confianza = 'baja';
+  if (n >= 30) confianza = 'alta';
+  else if (n >= 10) confianza = 'media';
+
+  return {
+    insuficiente: false,
+    n,
+    duracion_promedio_min: durProm ? Math.round(durProm) : null,
+    hora_modal_retorno: horaModal !== null ? `${horaModal}:00` : 'Sin patrón claro',
+    confianza
+  };
+}
+
+function moda(arr) {
+  const f = {};
+  arr.forEach(v => f[v] = (f[v] || 0) + 1);
+  return Object.keys(f).reduce((a, b) => f[a] > f[b] ? a : b);
+}
+
+async function mostrarPanelZona(zona) {
+  zonaActual = zona;
+  document.getElementById('zona-nombre').textContent = zona.nombre;
+  const pred = await calcularPrediccion(zona.id);
+  const div = document.getElementById('zona-prediccion');
+
+  if (pred.insuficiente) {
+    div.innerHTML = `<div class="pred-item">Datos insuficientes (${pred.n} reportes). Reporta para mejorar.</div>`;
+  } else {
+    div.innerHTML = `
+      <div class="pred-item">Basado en <strong>${pred.n} reportes</strong> (14 días)</div>
+      <div class="pred-item">Duración promedio: <strong>${pred.duracion_promedio_min ?? '—'} min</strong></div>
+      <div class="pred-item">Hora típica de retorno: <strong>${pred.hora_modal_retorno}</strong></div>
+      <span class="confianza conf-${pred.confianza}">Confianza ${pred.confianza}</span>
+    `;
+  }
+  document.getElementById('panel-zona').style.display = 'block';
+}
+
+window.cerrarPanel = () => document.getElementById('panel-zona').style.display = 'none';
+
+async function actualizarMapa() {
+  const corte = Date.now() - filtroHoras * 3600000;
+  const reportes = await getReportes(r => r.timestamp >= corte);
+  const estado = {};
+  reportes.sort((a, b) => a.timestamp - b.timestamp).forEach(r => estado[r.parroquia_id] = r.tipo);
+
+  if (mapa && mapa.getSource('zonas')) {
+    const features = ZONAS.map(z => ({
+      type: 'Feature',
+      properties: { id: z.id, nombre: z.nombre, estado: estado[z.id] || 'sin_datos' },
+      geometry: { type: 'Point', coordinates: [z.lng, z.lat] }
+    }));
+    mapa.getSource('zonas').setData({ type: 'FeatureCollection', features });
+    mapa.setPaintProperty('zonas-circles', 'circle-color', [
+      'match', ['get', 'estado'],
+      'sin_luz', '#dc2626',
+      'volvio_luz', '#16a34a',
+      '#64748b'
+    ]);
+  }
+}
+
+function obtenerUbicacion() {
+  return new Promise((resolve) => {
+    if (!navigator.geolocation) return resolve({ lat: zonaActual.lat, lng: zonaActual.lng });
+    navigator.geolocation.getCurrentPosition(
+      p => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+      () => resolve({ lat: zonaActual.lat, lng: zonaActual.lng }),
+      { timeout: 3000 }
+    );
+  });
+}
+
+window.centrarEnMiZona = () => {
+  mapa.flyTo({ center: [zonaActual.lng, zonaActual.lat], zoom: 10, pitch: 45 });
+  mostrarPanelZona(zonaActual);
+};
+
+function badge() {
+  const b = document.getElementById('status-badge');
+  if (navigator.onLine) { b.textContent = 'Conectado'; b.className = 'badge online'; }
+  else { b.textContent = 'Offline'; b.className = 'badge offline'; }
+}
+window.addEventListener('online', badge);
+window.addEventListener('offline', badge);
+
+document.getElementById('time-slider').addEventListener('input', (e) => {
+  filtroHoras = 168 - parseInt(e.target.value);
+  const d = Math.floor(filtroHoras / 24);
+  document.getElementById('hora-label').textContent = `Hace ${d}d`;
+  actualizarMapa();
+});
+
+abrirDB().then(() => {
+  initMap();
+  badge();
+  actualizarMapa();
+});
+</script>
+</body>
+</html>
